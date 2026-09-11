@@ -251,14 +251,29 @@ class Command(BaseCommand):
                 "A .session file will be created next to manage.py."
             ))
 
-        client = TelegramClient(session, int(api_id), api_hash)
+        # Python 3.12+ (and especially 3.14) no longer auto-creates an
+        # event loop for the current thread. Telethon's TelegramClient
+        # reads `self.loop` inside __init__ (before any coroutine is
+        # running), so we must create and register a loop *first*, then
+        # drive everything from that same loop with run_until_complete
+        # instead of asyncio.run() (which would create a *second*,
+        # unrelated loop and break the client).
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
 
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        
+        client = TelegramClient(session, int(api_id), api_hash)
+        
         try:
-            asyncio.run(self._run(client, opts["channel"], opts))
+            loop.run_until_complete(self._run(client, opts["channel"], opts))
         except KeyboardInterrupt:
             self.stdout.write(self.style.WARNING(
                 "\nInterrupted by user – nothing else was saved."
             ))
+        finally:
+            loop.close()
 
     # ------------------------------------------------------------------
     async def _run(self, client: TelegramClient, chat_id: str, opts):
