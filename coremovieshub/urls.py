@@ -20,7 +20,7 @@ from django.urls import path
 
 from . import views
 
-app_name = "coremovieshub"   # optional namespace; safe to remove
+# app_name = "coremovieshub"   # optional namespace; safe to remove
 
 urlpatterns = [
 
