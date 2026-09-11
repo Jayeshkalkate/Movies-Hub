@@ -11,10 +11,11 @@ from .models import (
     MembershipVerification,
     TelegramChannel,
     TelegramMovie,
+    CinematicUniverse,
+    UniverseMembership,
 )
 
 admin.site.register(CustomUser, UserAdmin)
-
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
@@ -172,3 +173,29 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         return bool(obj.tmdb_id)
     has_tmdb.boolean = True
     has_tmdb.short_description = "Has TMDB ID"
+
+class UniverseMembershipInline(admin.TabularInline):
+    model = UniverseMembership
+    extra = 0
+    fields = ("watch_order", "title", "year", "character_name", "movie", "notes")
+    autocomplete_fields = ["movie"]
+    ordering = ("watch_order",)
+
+
+@admin.register(CinematicUniverse)
+class CinematicUniverseAdmin(admin.ModelAdmin):
+    list_display = ("name", "studio", "member_count", "is_featured", "created_at")
+    list_filter = ("is_featured", "studio")
+    search_fields = ("name", "studio")
+    prepopulated_fields = {"slug": ("name",)}
+    list_editable = ("is_featured",)
+    inlines = [UniverseMembershipInline]
+
+
+@admin.register(UniverseMembership)
+class UniverseMembershipAdmin(admin.ModelAdmin):
+    list_display = ("universe", "watch_order", "title", "year", "character_name", "movie")
+    list_filter = ("universe",)
+    search_fields = ("title", "character_name", "universe__name")
+    autocomplete_fields = ["movie", "universe"]
+    ordering = ("universe", "watch_order")

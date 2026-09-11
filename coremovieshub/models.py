@@ -564,3 +564,93 @@ class DownloadHistory(models.Model):
     def __str__(self):
         return f"{self.user.username} downloaded {self.movie.title}"
 
+# =====================================================
+# CINEMATIC UNIVERSES (Multiverse)
+# =====================================================
+
+class CinematicUniverse(models.Model):
+    """
+    A shared cinematic universe — MCU, YRF Spy Universe, LCU, etc.
+    """
+    name = models.CharField(max_length=200, unique=True)
+    slug = models.SlugField(max_length=200, unique=True, blank=True)
+    description = models.TextField(blank=True)
+    studio = models.CharField(max_length=200, blank=True)
+    logo_url = models.URLField(blank=True, null=True)
+    backdrop_url = models.URLField(blank=True, null=True)
+    accent_color = models.CharField(
+        max_length=20,
+        default="#e50914",
+        help_text="Hex colour used for cards and headers.",
+    )
+    is_featured = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "Cinematic Universe"
+        verbose_name_plural = "Cinematic Universes"
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
+
+    @property
+    def member_count(self):
+        return self.memberships.count()
+
+
+class UniverseMembership(models.Model):
+    """
+    A single title inside a universe, with its canonical watch order.
+
+    `movie` is nullable so the sequence can list titles that aren't
+    uploaded to Telegram yet — the entry shows "coming soon" until
+    an admin links an actual TelegramMovie.
+    """
+    universe = models.ForeignKey(
+        CinematicUniverse,
+        on_delete=models.CASCADE,
+        related_name="memberships",
+    )
+    movie = models.ForeignKey(
+        TelegramMovie,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="universe_memberships",
+    )
+
+    # Always-present canonical fields
+    title = models.CharField(max_length=300)
+    year = models.PositiveIntegerField(null=True, blank=True)
+    character_name = models.CharField(
+        max_length=200, blank=True,
+        help_text="Role in this universe (e.g. 'Tiger', 'Pathaan', 'Kabir').",
+    )
+    notes = models.CharField(
+        max_length=300, blank=True,
+        help_text="Optional context shown under the title.",
+    )
+    watch_order = models.PositiveIntegerField(default=0, db_index=True)
+
+    class Meta:
+        ordering = ["watch_order", "year", "title"]
+        verbose_name = "Universe Membership"
+        verbose_name_plural = "Universe Memberships"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["universe", "title", "year"],
+                name="unique_universe_title_year",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["universe", "watch_order"]),
+        ]
+
+    def __str__(self):
+        return f"{self.universe.name} #{self.watch_order}: {self.title}"

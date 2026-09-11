@@ -132,4 +132,10 @@ urlpatterns = [
     path("categories/add/",
          views.add_category,
          name="add_category"),
+        path("multiverse/",
+         views.multiverse_list,
+         name="multiverse_list"),
+     path("multiverse/<slug:slug>/",
+         views.multiverse_detail,
+         name="multiverse_detail"),
 ]

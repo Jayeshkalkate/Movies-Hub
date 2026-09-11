@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Cinematic Universes | MoviesHub{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+  <!-- Header -->
+  <div class="text-center mb-5">
+    <div class="mb-3">
+      <i class="fas fa-infinity"
+         style="font-size: 3.5rem; color: var(--neon-cyan);"
+         aria-hidden="true"></i>
+    </div>
+    <h1 class="display-5 fw-bold mb-2">Cinematic Universes</h1>
+    <p class="lead mb-0" style="color: var(--text-muted);">
+      Franchise timelines, spy sagas, superhero arcs — every universe,
+      in the order you should watch.
+    </p>
+    {% if total_universes %}
+      <span class="badge bg-secondary rounded-pill mt-3">
+        {{ total_universes }} universe{{ total_universes|pluralize }}
+      </span>
+    {% endif %}
+  </div>
+
+  <!-- Featured -->
+  {% if featured_universes %}
+    <h2 class="h4 fw-bold mb-3">
+      <i class="bi bi-star-fill text-warning"></i> Featured Universes
+    </h2>
+    <div class="row g-4 mb-5">
+      {% for universe in featured_universes %}
+        <div class="col-md-6 col-lg-4">
+          {% include "multiverse/_universe_card.html" with universe=universe featured=True %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- All -->
+  {% if other_universes %}
+    <h2 class="h4 fw-bold mb-3">
+      <i class="bi bi-collection"></i> All Universes
+    </h2>
+    <div class="row g-4">
+      {% for universe in other_universes %}
+        <div class="col-sm-6 col-md-4 col-lg-3">
+          {% include "multiverse/_universe_card.html" with universe=universe featured=False %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Empty state -->
+  {% if not featured_universes and not other_universes %}
+    <div class="text-center py-5 my-5">
+      <i class="fas fa-infinity"
+         style="font-size: 5rem; color: var(--text-dim); opacity: 0.5;"
+         aria-hidden="true"></i>
+      <h3 class="mt-4 fw-bold">No universes yet</h3>
+      <p style="color: var(--text-muted);">
+        Cinematic universes will appear here once an admin adds them.
+      </p>
+      {% if user.is_staff %}
+        <a href="/admin/coremovieshub/cinematicuniverse/add/"
+           class="btn btn-primary mt-2">
+          <i class="bi bi-plus-circle"></i> Add a universe
+        </a>
+      {% endif %}
+    </div>
+  {% endif %}
+
+</div>
+
+<style>
+  .universe-card {
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--border-soft);
+    background: var(--bg-card);
+    border-radius: 1rem;
+    position: relative;
+  }
+  .universe-card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 1rem 2rem rgba(0, 0, 0, 0.25);
+    border-color: var(--neon-cyan);
+  }
+  .universe-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 40%, rgba(0,0,0,0.85) 100%);
+    pointer-events: none;
+    z-index: 1;
+  }
+  .universe-card__bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    filter: brightness(0.55);
+    z-index: 0;
+  }
+  .universe-card__content {
+    position: relative;
+    z-index: 2;
+    padding: 1.5rem;
+    min-height: 240px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    color: #fff;
+  }
+  .universe-card__name {
+    font-weight: 800;
+    font-size: 1.25rem;
+    margin-bottom: 0.25rem;
+    letter-spacing: -0.3px;
+  }
+  .universe-card__studio {
+    font-size: 0.8rem;
+    opacity: 0.75;
+    margin-bottom: 0.5rem;
+  }
+  .universe-card__count {
+    font-size: 0.75rem;
+    background: rgba(255,255,255,0.15);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    padding: 3px 10px;
+    border-radius: 50px;
+    display: inline-block;
+  }
+  .universe-card--featured .universe-card__content {
+    min-height: 280px;
+  }
+  .universe-card--featured .universe-card__name {
+    font-size: 1.6rem;
+  }
+</style>
+{% endblock %}

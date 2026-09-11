@@ -974,6 +974,12 @@
                         </a>
                     </li>
                     <li role="none">
+                        <a href="{% url 'multiverse_list' %}" role="menuitem"
+                           class="{% if 'multiverse' in request.path %}active{% endif %}">
+                            <i class="fas fa-infinity" aria-hidden="true"></i> Multiverse
+                        </a>
+                    </li>
+                    <li role="none">
                         <a href="{% url 'about' %}" role="menuitem"
                            class="{% if 'about' in request.path %}active{% endif %}">
                             <i class="fas fa-info-circle" aria-hidden="true"></i> About

@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import timedelta
-
+from .models import CinematicUniverse, UniverseMembership
 import requests
 from asgiref.sync import async_to_sync
 from django.conf import settings
@@ -963,3 +963,61 @@ def verification_expired(verification: MembershipVerification) -> bool:
     if not verification.verified_at:
         return True
     return (timezone.now() - verification.verified_at) > timedelta(days=7)
+
+
+# ============================================================
+# MULTIVERSE
+# ============================================================
+
+@login_required
+def multiverse_list(request):
+    """
+    Grid of every cinematic universe. Featured universes are highlighted
+    at the top; the rest are sorted alphabetically.
+    """
+    universes = (
+        CinematicUniverse.objects
+        .all()
+        .prefetch_related("memberships")
+    )
+
+    featured = [u for u in universes if u.is_featured]
+    others   = [u for u in universes if not u.is_featured]
+
+    return render(
+        request,
+        "multiverse/multiverse_list.html",
+        {
+            "featured_universes": featured,
+            "other_universes": others,
+            "total_universes": len(featured) + len(others),
+        },
+    )
+
+
+@login_required
+def multiverse_detail(request, slug):
+    """
+    One universe with all titles in canonical watch order.
+    """
+    universe = get_object_or_404(
+        CinematicUniverse.objects.prefetch_related(
+            "memberships__movie",
+            "memberships__movie__category",
+        ),
+        slug=slug,
+    )
+
+    memberships = list(universe.memberships.all())
+    available = sum(1 for m in memberships if m.movie_id)
+
+    return render(
+        request,
+        "multiverse/multiverse_detail.html",
+        {
+            "universe": universe,
+            "memberships": memberships,
+            "available_count": available,
+            "total_count": len(memberships),
+        },
+    )

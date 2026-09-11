@@ -1,0 +1,36 @@
+{% load static %}
+
+<a href="{% url 'multiverse_detail' universe.slug %}"
+   class="universe-card universe-card{% if featured %}--featured{% endif %} d-block text-decoration-none">
+
+  {% if universe.backdrop_url %}
+    <div class="universe-card__bg"
+         style="background-image: url('{{ universe.backdrop_url }}');"></div>
+  {% else %}
+    <div class="universe-card__bg"
+         style="background: linear-gradient(135deg, {{ universe.accent_color }}, #0a0a0a);"></div>
+  {% endif %}
+
+  <div class="universe-card__content">
+    {% if universe.logo_url %}
+      <img src="{{ universe.logo_url }}"
+           alt="{{ universe.name }}"
+           style="max-height: 48px; max-width: 160px; object-fit: contain; align-self: flex-start; margin-bottom: 0.75rem;"
+           loading="lazy"
+           onerror="this.style.display='none';">
+    {% endif %}
+
+    <div class="universe-card__name">{{ universe.name }}</div>
+
+    {% if universe.studio %}
+      <div class="universe-card__studio">
+        <i class="bi bi-buildings"></i> {{ universe.studio }}
+      </div>
+    {% endif %}
+
+    <span class="universe-card__count">
+      <i class="bi bi-collection-play"></i>
+      {{ universe.member_count }} title{{ universe.member_count|pluralize }}
+    </span>
+  </div>
+</a>
