@@ -1,144 +1,183 @@
 {% extends "base.html" %}
 {% load static %}
-{% static "images/no-poster.jpg" as no_poster %}
 
 {% block title %}Movie Library | MoviesHub{% endblock %}
 
 {% block content %}
 <div class="container py-4">
-    <!-- Header -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
-        <h1 class="mb-2 mb-sm-0">
-            <i class="bi bi-film"></i> Movie Library
-        </h1>
-    </div>
 
-    <!-- Search Bar -->
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-            <form method="get" class="row g-3">
-                <div class="col-md-6 mx-auto">
-                    <div class="input-group">
-                        <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-                        <input type="text" name="q" class="form-control" placeholder="Search for movies..." value="{{ request.GET.q }}">
-                        <button type="submit" class="btn btn-primary">Search</button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Movies Grid (Netflix-style cards) -->
-    {% if movies %}
-        <div class="row g-4">
-            {% for movie in movies %}
-                <div class="col-6 col-sm-4 col-md-3 col-lg-2">
-                    <div class="card h-100 border-0 bg-transparent netflix-card">
-                        <!-- Poster with overlay info -->
-                        <div class="position-relative poster-wrapper">
-                            {% if movie.poster %}
-                                <img src="{% if movie.poster.url %}{{ movie.poster.url }}{% else %}{{ movie.poster }}{% endif %}"
-                                     class="card-img-top rounded-3"
-                                     alt="{{ movie.title }}"
-                                     loading="lazy"
-                                     onerror="this.onerror=null;this.src='{{ no_poster }}';">
-                            {% else %}
-                                <div class="bg-secondary text-white d-flex align-items-center justify-content-center rounded-3"
-                                     style="aspect-ratio: 2/3; width: 100%;">
-                                    <div class="text-center">
-                                        <i class="bi bi-camera-reels fs-1"></i>
-                                        <p class="mb-0 small">No Poster</p>
-                                    </div>
-                                </div>
-                            {% endif %}
-
-                            <!-- Rating badge (top-right) -->
-                            {% if movie.rating %}
-                                <span class="badge bg-warning text-dark position-absolute top-0 end-0 m-2 rounded-pill">
-                                    ⭐ {{ movie.rating }}
-                                </span>
-                            {% endif %}
-
-                            <!-- Year (bottom-left over image) -->
-                            {% if movie.year %}
-                                <span class="badge bg-dark bg-opacity-75 position-absolute bottom-0 start-0 m-2 rounded-pill">
-                                    {{ movie.year }}
-                                </span>
-                            {% endif %}
-
-                            <!-- Runtime (bottom-right over image) -->
-                            {% if movie.runtime %}
-                                <span class="badge bg-dark bg-opacity-75 position-absolute bottom-0 end-0 m-2 rounded-pill">
-                                    <i class="bi bi-clock"></i> {{ movie.runtime }} min
-                                </span>
-                            {% endif %}
-                        </div>
-
-                        <!-- Card body: title + genres -->
-                        <div class="card-body px-0 pt-2 pb-0">
-                            <h6 class="card-title fw-semibold text-truncate mb-1">
-                                <a href="{% url 'movie_detail' movie.id %}" class="text-decoration-none text-reset stretched-link">
-                                    {{ movie.title }}
-                                </a>
-                            </h6>
-                            {% if movie.category %}
-                                <span class="badge bg-secondary bg-opacity-10 text-secondary small fw-normal">
-                                    {{ movie.category.name }}
-                                </span>
-                            {% endif %}
-                        </div>
-                    </div>
-                </div>
-            {% endfor %}
-        </div>
-
-        <!-- Pagination – FIXED INCLUDE PATH -->
-        {% include 'includes/pagination.html' with page_obj=page_obj query_params=request.GET.urlencode %}
-
-    {% else %}
-        <!-- Empty state -->
-        <div class="alert alert-info text-center py-5">
-            <i class="bi bi-collection-play fs-1"></i>
-            <h4 class="mt-2">No Movies Available</h4>
-            <p class="mb-0">Movies will appear here once they are uploaded.</p>
-            <a href="{% url 'movie_management' %}" class="btn btn-sm btn-outline-primary mt-3">Browse later</a>
-        </div>
+  <!-- Header -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <h1 class="mb-0">
+      <i class="bi bi-film"></i> Movie Library
+    </h1>
+    {% if page_obj and page_obj.paginator.count %}
+      <span class="badge bg-secondary rounded-pill">
+        {{ page_obj.paginator.count }} title{{ page_obj.paginator.count|pluralize }}
+      </span>
     {% endif %}
+  </div>
+
+  <!-- Search Bar -->
+  <div class="card shadow-sm mb-4 rounded-4 border-0">
+    <div class="card-body">
+      <form method="get" class="row g-3 justify-content-center">
+        <div class="col-md-8 col-lg-6">
+          <div class="input-group">
+            <span class="input-group-text bg-white">
+              <i class="bi bi-search"></i>
+            </span>
+            <input type="text"
+                   name="q"
+                   class="form-control"
+                   placeholder="Search for movies..."
+                   value="{{ request.GET.q|default:'' }}"
+                   autocomplete="off">
+            {% if request.GET.category %}
+              <input type="hidden" name="category" value="{{ request.GET.category }}">
+            {% endif %}
+            <button type="submit" class="btn btn-primary">
+              <i class="bi bi-search"></i> Search
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Movies Grid -->
+  {% if movies %}
+    <div class="row g-4">
+      {% for movie in movies %}
+        <div class="col-6 col-sm-4 col-md-3 col-lg-2">
+          <div class="card h-100 border-0 bg-transparent netflix-card">
+
+            <!-- Poster with overlays -->
+            <div class="position-relative poster-wrapper">
+              {% if movie.poster %}
+                <img src="{{ movie.poster }}"
+                     class="card-img-top rounded-3"
+                     alt="{{ movie.title }}"
+                     loading="lazy"
+                     onerror="this.onerror=null; this.src='{% static 'images/no-poster.jpg' %}';">
+              {% else %}
+                <img src="{% static 'images/no-poster.jpg' %}"
+                     class="card-img-top rounded-3"
+                     alt="No poster available"
+                     loading="lazy"
+                     style="background-color: #1a1a1a;">
+              {% endif %}
+
+              <!-- Rating badge (top-right) -->
+              {% if movie.rating %}
+                <span class="badge bg-warning text-dark position-absolute top-0 end-0 m-2 rounded-pill">
+                  <i class="bi bi-star-fill"></i> {{ movie.rating|floatformat:1 }}
+                </span>
+              {% endif %}
+
+              <!-- Year (bottom-left) -->
+              {% if movie.year %}
+                <span class="badge bg-dark bg-opacity-75 position-absolute bottom-0 start-0 m-2 rounded-pill">
+                  {{ movie.year }}
+                </span>
+              {% endif %}
+
+              <!-- Duration (bottom-right) -->
+              {% if movie.duration %}
+                <span class="badge bg-dark bg-opacity-75 position-absolute bottom-0 end-0 m-2 rounded-pill">
+                  <i class="bi bi-clock"></i> {{ movie.duration }} min
+                </span>
+              {% endif %}
+            </div>
+
+            <!-- Card body: title + category -->
+            <div class="card-body px-0 pt-2 pb-0">
+              <h6 class="card-title fw-semibold text-truncate mb-1"
+                  title="{{ movie.title }}">
+                <a href="{% url 'movie_detail' movie.id %}"
+                   class="text-decoration-none text-reset stretched-link">
+                  {{ movie.title }}
+                </a>
+              </h6>
+              {% if movie.category %}
+                <span class="badge bg-secondary bg-opacity-10 text-secondary small fw-normal">
+                  {{ movie.category.name }}
+                </span>
+              {% endif %}
+            </div>
+
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <!-- Pagination -->
+    {% include 'includes/pagination.html' with page_obj=page_obj %}
+
+  {% else %}
+    <!-- Empty state -->
+    <div class="alert alert-info text-center py-5 rounded-4">
+      <i class="bi bi-collection-play fs-1"></i>
+      <h4 class="mt-2">
+        {% if request.GET.q %}
+          No movies match "{{ request.GET.q }}"
+        {% else %}
+          No Movies Available
+        {% endif %}
+      </h4>
+      <p class="mb-3">
+        {% if request.GET.q %}
+          Try a different search term.
+        {% else %}
+          Movies will appear here once they're uploaded.
+        {% endif %}
+      </p>
+      {% if request.GET.q or request.GET.category %}
+        <a href="{% url 'video_list' %}" class="btn btn-outline-primary btn-sm">
+          <i class="bi bi-x-circle"></i> Clear filters
+        </a>
+      {% endif %}
+    </div>
+  {% endif %}
+
 </div>
 
 <!-- Netflix-style card CSS -->
 <style>
-    .netflix-card {
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-        cursor: pointer;
-    }
-    .netflix-card:hover {
-        transform: scale(1.05);
-        z-index: 10;
-    }
-    .netflix-card .card-img-top {
-        aspect-ratio: 2 / 3;
-        object-fit: cover;
-        background-color: #1a1a1a;
-    }
-    .netflix-card .card-body {
-        background: transparent;
-    }
-    .netflix-card .card-title {
-        font-size: 0.9rem;
-        line-height: 1.2;
-    }
-    .netflix-card .badge {
-        font-size: 0.7rem;
-        padding: 0.25rem 0.5rem;
-        backdrop-filter: blur(2px);
-    }
-    .poster-wrapper {
-        overflow: hidden;
-        border-radius: 0.5rem;
-    }
-    .poster-wrapper .badge {
-        pointer-events: none;
-    }
+  .netflix-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    cursor: pointer;
+  }
+  .netflix-card:hover {
+    transform: scale(1.05);
+    z-index: 10;
+    box-shadow: 0 0.75rem 1.5rem rgba(0, 0, 0, 0.35);
+  }
+  .netflix-card .card-img-top {
+    aspect-ratio: 2 / 3;
+    width: 100%;
+    object-fit: cover;
+    background-color: #1a1a1a;
+  }
+  .netflix-card .card-body {
+    background: transparent;
+  }
+  .netflix-card .card-title {
+    font-size: 0.9rem;
+    line-height: 1.2;
+  }
+  .netflix-card .badge {
+    font-size: 0.7rem;
+    padding: 0.25rem 0.5rem;
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+  .poster-wrapper {
+    overflow: hidden;
+    border-radius: 0.5rem;
+  }
+  .poster-wrapper .badge {
+    pointer-events: none;
+  }
 </style>
 {% endblock %}

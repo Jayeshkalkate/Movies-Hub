@@ -1,53 +1,76 @@
 """
-URL configuration for movieshub project.
+URL configuration for the movieshub project.
 
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.0/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
+Root URLconf. Wires:
+    * Django admin
+    * /accounts/* — login, logout, and password reset (Django's built-in views)
+    * the coremovieshub app (everything else)
+    * error handlers
+    * dev-only media serving
+
+Production media is served by S3 / WhiteNoise — never by this file.
 """
-from django.contrib import admin
-from django.urls import path, include
-from django.contrib.auth import views as auth_views
+
 from django.conf import settings
 from django.conf.urls.static import static
+from django.contrib import admin
+from django.contrib.auth import views as auth_views
+from django.urls import include, path
 
+# ============================================================
+# ERROR HANDLERS
+# ============================================================
+# These are optional — Django falls back to sensible defaults — but
+# declaring them keeps everything visible in one file.
+handler400 = "django.views.defaults.bad_request"
+handler403 = "django.views.defaults.permission_denied"
+handler404 = "django.views.defaults.page_not_found"
+handler500 = "django.views.defaults.server_error"
+
+
+# ============================================================
+# URL PATTERNS
+# ============================================================
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    # --- Django admin (must come first) ---
+    path("admin/", admin.site.urls),
 
-    path('', include('coremovieshub.urls')),
-
+    # --- Auth endpoints -----------------------------------------
+    # Declared BEFORE the catch-all app include so Django's resolver
+    # hits them first. The app does not currently define any
+    # /accounts/* paths, but keeping order correct is future-proof.
     path(
         "accounts/login/",
-        auth_views.LoginView.as_view(
-            template_name="accounts/login.html"
-        ),
+        auth_views.LoginView.as_view(template_name="accounts/login.html"),
         name="login",
     ),
-
     path(
         "accounts/logout/",
         auth_views.LogoutView.as_view(),
         name="logout",
     ),
-
     path(
         "accounts/",
         include("django.contrib.auth.urls"),
     ),
+
+    # --- Application (catch-all — keep last) ---
+    path("", include("coremovieshub.urls")),
 ]
 
-if settings.DEBUG:
+
+# ============================================================
+# MEDIA (development only)
+# ============================================================
+# Only serve local media when:
+#   1. We're in DEBUG mode, AND
+#   2. S3 storage is NOT configured.
+#
+# When S3 is active, settings.MEDIA_URL is an absolute S3 URL
+# (https://bucket.s3.region.amazonaws.com/) and the static() helper
+# would generate a broken pattern. Guarding prevents that.
+if settings.DEBUG and not getattr(settings, "AWS_STORAGE_BUCKET_NAME", ""):
     urlpatterns += static(
         settings.MEDIA_URL,
-        document_root=settings.MEDIA_ROOT
+        document_root=settings.MEDIA_ROOT,
     )
-    

@@ -1,91 +1,135 @@
-from django.urls import path
-from . import views
+# coremovieshub/urls.py
+"""
+URL configuration for the coremovieshub app.
+
+Organised by function:
+    1. Static pages  (home / about / contact)
+    2. Authentication & profile
+    3. Movie browsing (library, detail, category, search)
+    4. Playback & downloads
+    5. Watchlist
+    6. Telegram (verification, webhook, join-channel)
+    7. Admin (staff-only dashboard and CRUD)
+
+The project-level URLconf (movieshub/urls.py) includes these under
+the site root, and provides /accounts/ login/logout/password-reset.
+"""
+
 from django.contrib.auth import views as auth_views
+from django.urls import path
+
+from . import views
+
+app_name = "coremovieshub"   # optional namespace; safe to remove
 
 urlpatterns = [
-    path('', views.home, name='home'),
-    path('about/', views.about, name='about'),
-    path('contact/', views.contact, name='contact'),
-    path('register/', views.register, name='register'),
-    path('profile/', views.profile, name='profile'),
-    path('profile/edit/', views.edit_profile, name='edit_profile'),
-    path('videos/', views.video_list, name='video_list'),
-    path('categories/add/', views.add_category, name='add_category'),
-    path('verify/', views.verify_telegram, name='verify_telegram'),
-    path('check-verification/', views.check_verification, name='check_verification'),
-    path("webhook/", views.telegram_webhook, name="telegram_webhook"),
-    path("watch/<int:movie_id>/", views.watch_movie, name="watch_movie"),
+
+    # ============================================================
+    # 1. STATIC PAGES
+    # ============================================================
+    path("",         views.home,    name="home"),
+    path("about/",   views.about,   name="about"),
+    path("contact/", views.contact, name="contact"),
+
+    # ============================================================
+    # 2. AUTHENTICATION & PROFILE
+    # ============================================================
+    path("register/",       views.register,     name="register"),
+    path("profile/",        views.profile,      name="profile"),
+    path("profile/edit/",   views.edit_profile, name="edit_profile"),
+
+    # ============================================================
+    # 3. MOVIE BROWSING
+    # ============================================================
+    path("videos/",
+         views.video_list,
+         name="video_list"),
+
+    path("movie/<int:movie_id>/",
+         views.movie_detail,
+         name="movie_detail"),
+
+    path("category/<slug:slug>/",
+         views.category_movies,
+         name="category_movies"),
+
+    path("search/",
+         views.search_movies,
+         name="search_movies"),
+
+    # ============================================================
+    # 4. PLAYBACK & DOWNLOADS
+    # ============================================================
+    path("watch/<int:movie_id>/",
+         views.watch_movie,
+         name="watch_movie"),
+
     path("download/<int:movie_id>/",
-        views.download_movie,
-        name="download_movie"
-        ),
-path(
-    "join-channel/<int:movie_id>/",
-    views.join_channel,
-    name="join_channel"
-),
-path(
-    "search/",
-    views.search_movies,
-    name="search_movies"
-),
+         views.download_movie,
+         name="download_movie"),
 
-path(
-    "category/<slug:slug>/",
-    views.category_movies,
-    name="category_movies"
-),
+    path("website-download/<int:movie_id>/",
+         views.website_download,
+         name="website_download"),
 
-path(
-    "movie/<int:movie_id>/",
-    views.movie_detail,
-    name="movie_detail"
-),
-path(
-    "dashboard/",
-    views.admin_dashboard,
-    name="admin_dashboard"
-),
-path(
-    "watchlist/",
-    views.my_watchlist,
-    name="my_watchlist"
-),
+    # ============================================================
+    # 5. WATCHLIST
+    # ============================================================
+    path("watchlist/",
+         views.my_watchlist,
+         name="my_watchlist"),
 
-path(
-    "watchlist/add/<int:movie_id>/",
-    views.add_to_watchlist,
-    name="add_to_watchlist"
-),
+    path("watchlist/add/<int:movie_id>/",
+         views.add_to_watchlist,
+         name="add_to_watchlist"),
 
-path(
-    "watchlist/remove/<int:movie_id>/",
-    views.remove_from_watchlist,
-    name="remove_from_watchlist"
-),
-path(
-    "dashboard/movies/edit/<int:movie_id>/",
-    views.edit_movie,
-    name="edit_movie"
-),
-path(
-    "dashboard/movies/delete/<int:movie_id>/",
-    views.delete_movie,
-    name="delete_movie"
-),
-path(
-    "dashboard/movies/",
-    views.movie_management,
-    name="movie_management"
-),
-path(
-    "dashboard/upload-movie/",
-    views.upload_movie,
-    name='upload_movie'
-),
-path(
-    "website-download/<int:movie_id>/",
-    views.website_download,
-    name="website_download"
-),
+    path("watchlist/remove/<int:movie_id>/",
+         views.remove_from_watchlist,
+         name="remove_from_watchlist"),
+
+    # ============================================================
+    # 6. TELEGRAM
+    # ============================================================
+    path("verify/",
+         views.verify_telegram,
+         name="verify_telegram"),
+
+    path("check-verification/",
+         views.check_verification,
+         name="check_verification"),
+
+    path("webhook/",
+         views.telegram_webhook,
+         name="telegram_webhook"),
+
+    path("join-channel/<int:movie_id>/",
+         views.join_channel,
+         name="join_channel"),
+
+    # ============================================================
+    # 7. ADMIN (staff-only; enforced by @staff_member_required)
+    # ============================================================
+    path("dashboard/",
+         views.admin_dashboard,
+         name="admin_dashboard"),
+
+    path("dashboard/movies/",
+         views.movie_management,
+         name="movie_management"),
+
+    path("dashboard/movies/edit/<int:movie_id>/",
+         views.edit_movie,
+         name="edit_movie"),
+
+    path("dashboard/movies/delete/<int:movie_id>/",
+         views.delete_movie,
+         name="delete_movie"),
+
+    path("dashboard/upload-movie/",
+         views.upload_movie,
+         name="upload_movie"),
+
+    path("categories/add/",
+         views.add_category,
+         name="add_category"),
 ]

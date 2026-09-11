@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Access Denied{% endblock %}
+
+{% block extra_meta %}
+<meta name="robots" content="noindex, nofollow">
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6 text-center">
+
+      <!-- Icon -->
+      <div class="mb-4 position-relative d-inline-block">
+        <i class="bi bi-shield-lock-fill"
+           style="font-size: 6rem; color: #f59e0b; opacity: 0.9;"
+           aria-hidden="true"></i>
+        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark"
+              style="font-size: 1.2rem;">
+          403
+        </span>
+      </div>
+
+      <!-- Heading -->
+      <h1 class="display-5 fw-bold mb-3">
+        Access Denied
+      </h1>
+
+      <p class="lead mb-4" style="color: var(--text-muted);">
+        {% if user.is_authenticated %}
+          You don't have permission to view this page.
+          If you believe this is a mistake, contact the site administrators.
+        {% else %}
+          This page requires you to sign in first.
+          Log in to your account or create one — it's free.
+        {% endif %}
+      </p>
+
+      <!-- Actions -->
+      <div class="d-flex flex-wrap gap-2 justify-content-center mb-4">
+        {% if user.is_authenticated %}
+          <a href="{% url 'home' %}" class="btn btn-primary px-4">
+            <i class="bi bi-house-door"></i> Back Home
+          </a>
+          <a href="{% url 'video_list' %}" class="btn btn-outline-primary px-4">
+            <i class="bi bi-film"></i> Browse Movies
+          </a>
+          <a href="{% url 'contact' %}" class="btn btn-outline-secondary px-4">
+            <i class="bi bi-envelope"></i> Contact Support
+          </a>
+        {% else %}
+          <a href="{% url 'login' %}?next={{ request.path|urlencode }}"
+             class="btn btn-primary px-4">
+            <i class="bi bi-box-arrow-in-right"></i> Log In
+          </a>
+          <a href="{% url 'register' %}" class="btn btn-outline-primary px-4">
+            <i class="bi bi-person-plus"></i> Create Account
+          </a>
+          <a href="{% url 'home' %}" class="btn btn-outline-secondary px-4">
+            <i class="bi bi-house-door"></i> Back Home
+          </a>
+        {% endif %}
+      </div>
+
+      <!-- Helpful hint for admins -->
+      {% if user.is_authenticated and user.is_staff %}
+        <div class="alert alert-info border-0 rounded-4 small mb-0" role="alert">
+          <i class="bi bi-info-circle"></i>
+          <strong>Admin note:</strong>
+          You're signed in as staff. This page likely requires
+          <code>is_superuser</code> or a specific group permission.
+          Check the view's decorator.
+        </div>
+      {% endif %}
+
+    </div>
+  </div>
+</div>
+{% endblock %}

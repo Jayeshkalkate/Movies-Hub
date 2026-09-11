@@ -6,61 +6,83 @@
 {% block content %}
 <div class="container mt-4">
   <!-- Header -->
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-bookmark-heart"></i> My Watchlist</h2>
-    <span class="badge bg-primary rounded-pill">{{ watchlist|length }} movies</span>
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <h2 class="mb-0">
+      <i class="bi bi-bookmark-heart"></i> My Watchlist
+    </h2>
+    <span class="badge bg-primary rounded-pill">
+      {{ watchlist|length }} movie{{ watchlist|length|pluralize }}
+    </span>
   </div>
 
   {% if watchlist %}
   <div class="row g-4">
     {% for item in watchlist %}
-    <div class="col-sm-6 col-md-4 col-lg-3">
-      <div class="card h-100 shadow-sm border-0 rounded-4 overflow-hidden hover-card">
-        <!-- Poster -->
-        <div class="position-relative">
-          {% if item.movie.poster %}
-            <img src="{% if item.movie.poster.url %}{{ item.movie.poster.url }}{% else %}{{ item.movie.poster }}{% endif %}"
-                 class="card-img-top" alt="{{ item.movie.title }}"
-                 style="height: 280px; object-fit: cover"
-                 onerror="this.onerror=null; this.src='{% static 'images/no-poster.jpg' %}'">
-          {% else %}
-            <img src="https://via.placeholder.com/300x450?text=No+Poster" class="card-img-top" alt="No poster"
-                 style="height: 280px; object-fit: cover">
-          {% endif %}
+      <div class="col-6 col-sm-6 col-md-4 col-lg-3">
+        <div class="card h-100 shadow-sm border-0 rounded-4 overflow-hidden hover-card">
+          <!-- Poster -->
+          <div class="position-relative">
+            {% if item.movie.poster %}
+              <img src="{{ item.movie.poster }}"
+                   class="card-img-top"
+                   alt="{{ item.movie.title }}"
+                   loading="lazy"
+                   style="height: 280px; object-fit: cover;"
+                   onerror="this.onerror=null; this.src='{% static 'images/no-poster.jpg' %}';">
+            {% else %}
+              <img src="{% static 'images/no-poster.jpg' %}"
+                   class="card-img-top"
+                   alt="No poster"
+                   loading="lazy"
+                   style="height: 280px; object-fit: cover;">
+            {% endif %}
 
-          <!-- Remove button -->
-          <div class="position-absolute top-0 end-0 m-2">
-            <a href="{% url 'remove_from_watchlist' item.movie.id %}"
-               class="btn btn-sm btn-danger rounded-circle"
-               title="Remove from watchlist"
-               onclick="return confirm('Remove “{{ item.movie.title }}” from your watchlist?');">
-              <i class="bi bi-x-lg"></i>
-            </a>
+            <!-- Remove button -->
+            <div class="position-absolute top-0 end-0 m-2">
+              <a href="{% url 'remove_from_watchlist' item.movie.id %}"
+                 class="btn btn-sm btn-danger rounded-circle"
+                 title="Remove from watchlist"
+                 onclick='return confirm("Remove \"{{ item.movie.title|escapejs }}\" from your watchlist?");'>
+                <i class="bi bi-x-lg"></i>
+              </a>
+            </div>
+
+            <!-- Rating -->
+            {% if item.movie.rating %}
+              <span class="badge bg-warning text-dark position-absolute bottom-0 start-0 m-2 rounded-pill">
+                <i class="bi bi-star-fill"></i> {{ item.movie.rating|floatformat:1 }}
+              </span>
+            {% endif %}
           </div>
-        </div>
 
-        <div class="card-body d-flex flex-column">
-          <h5 class="card-title fw-semibold mb-2 text-truncate">{{ item.movie.title }}</h5>
-          {% if item.movie.category %}
-            <span class="badge bg-info text-dark mb-2 w-50">{{ item.movie.category.name }}</span>
-          {% endif %}
-          <div class="mt-auto d-flex justify-content-between align-items-center">
-            <a href="{% url 'movie_detail' item.movie.id %}" class="btn btn-primary btn-sm">
-              <i class="bi bi-eye"></i> View
-            </a>
-            <small class="text-muted">
-              <i class="bi bi-clock"></i> Added: {{ item.added_at|date:"M d"|default:"Recently" }}
-            </small>
+          <div class="card-body d-flex flex-column">
+            <h5 class="card-title fw-semibold mb-2 text-truncate" title="{{ item.movie.title }}">
+              {{ item.movie.title }}
+            </h5>
+            {% if item.movie.category %}
+              <span class="badge bg-info text-dark mb-2 align-self-start">
+                {{ item.movie.category.name }}
+              </span>
+            {% endif %}
+            <div class="mt-auto d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <a href="{% url 'movie_detail' item.movie.id %}" class="btn btn-primary btn-sm">
+                <i class="bi bi-eye"></i> View
+              </a>
+              {% if item.added_at %}
+                <small class="text-muted">
+                  <i class="bi bi-clock"></i> {{ item.added_at|date:"M d, Y" }}
+                </small>
+              {% endif %}
+            </div>
           </div>
         </div>
       </div>
-    </div>
     {% endfor %}
   </div>
   {% else %}
   <!-- Empty state -->
   <div class="text-center py-5">
-    <div class="mb-3"><i class="bi bi-bookmark-heart fs-1 text-muted"></i></div>
+    <i class="bi bi-bookmark-heart fs-1 text-muted d-block mb-3"></i>
     <h4 class="text-muted">Your watchlist is empty</h4>
     <p class="text-secondary">Start adding movies you want to watch later.</p>
     <a href="{% url 'video_list' %}" class="btn btn-primary mt-2">
@@ -71,9 +93,7 @@
 </div>
 
 <style>
-  .hover-card {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-  }
+  .hover-card { transition: transform 0.2s ease, box-shadow 0.2s ease; }
   .hover-card:hover {
     transform: translateY(-5px);
     box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;

@@ -5,179 +5,235 @@
 
 {% block content %}
 <div class="container mt-5">
-    <div class="row justify-content-center">
-        <div class="col-lg-10 col-md-12">
-            <div class="card shadow-sm border-0 rounded-4">
-                <div class="card-header bg-white py-3 border-bottom-0">
-                    <h2 class="mb-0 fw-bold text-primary"><i class="bi bi-pencil-square"></i> Edit Movie</h2>
-                    <p class="text-muted mt-2">Update all movie details below</p>
-                </div>
-                <div class="card-body p-4">
-                    <form method="POST" enctype="multipart/form-data" novalidate>
-                        {% csrf_token %}
-
-                        <!-- Basic Information -->
-                        <h5 class="fw-bold mb-3"><i class="bi bi-info-circle"></i> Basic Information</h5>
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                {{ form.title.label_tag }}
-                                {{ form.title }}
-                                {{ form.title.errors }}
-                            </div>
-                            <div class="col-md-6">
-                                {{ form.tagline.label_tag }}
-                                {{ form.tagline }}
-                                {{ form.tagline.errors }}
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            {{ form.description.label_tag }}
-                            {{ form.description }}
-                            {{ form.description.errors }}
-                        </div>
-
-                        <!-- Poster -->
-                        <h5 class="fw-bold mt-4 mb-3"><i class="bi bi-image"></i> Poster</h5>
-                        <div class="mb-3">
-                            <div class="mb-2">
-                                {% if form.instance.poster %}
-                                    <img id="poster-preview" src="{{ form.instance.poster.url }}" alt="Current poster" class="img-thumbnail rounded" style="max-height: 150px;">
-                                {% else %}
-                                    <img id="poster-preview" src="#" alt="Poster preview" class="img-thumbnail rounded d-none" style="max-height: 150px;">
-                                {% endif %}
-                            </div>
-                            {{ form.poster }}
-                            {{ form.poster.errors }}
-                            <div class="form-text text-muted small">Upload a new poster image (optional).</div>
-                        </div>
-
-                        <!-- Details -->
-                        <h5 class="fw-bold mt-4 mb-3"><i class="bi bi-film"></i> Details</h5>
-                        <div class="row g-3">
-                            <div class="col-md-3">
-                                {{ form.year.label_tag }}
-                                {{ form.year }}
-                                {{ form.year.errors }}
-                            </div>
-                            <div class="col-md-3">
-                                {{ form.runtime.label_tag }}
-                                {{ form.runtime }}
-                                {{ form.runtime.errors }}
-                            </div>
-                            <div class="col-md-3">
-                                {{ form.quality.label_tag }}
-                                {{ form.quality }}
-                                {{ form.quality.errors }}
-                            </div>
-                            <div class="col-md-3">
-                                {{ form.rating.label_tag }}
-                                {{ form.rating }}
-                                {{ form.rating.errors }}
-                            </div>
-                        </div>
-                        <div class="row g-3 mt-1">
-                            <div class="col-md-6">
-                                {{ form.category.label_tag }}
-                                {{ form.category }}
-                                {{ form.category.errors }}
-                            </div>
-                            <div class="col-md-6">
-                                {{ form.is_featured.label_tag }}
-                                <div class="form-check form-switch mt-1">
-                                    {{ form.is_featured }}
-                                    <label class="form-check-label" for="{{ form.is_featured.id_for_label }}">Featured</label>
-                                </div>
-                                {{ form.is_featured.errors }}
-                            </div>
-                        </div>
-
-                        <!-- Financial -->
-                        <h5 class="fw-bold mt-4 mb-3"><i class="bi bi-currency-dollar"></i> Financial</h5>
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label for="{{ form.budget.id_for_label }}" class="form-label fw-semibold">{{ form.budget.label }}</label>
-                                <div class="input-group"><span class="input-group-text">$</span>{{ form.budget }}</div>
-                                {{ form.budget.errors }}
-                            </div>
-                            <div class="col-md-6">
-                                <label for="{{ form.revenue.id_for_label }}" class="form-label fw-semibold">{{ form.revenue.label }}</label>
-                                <div class="input-group"><span class="input-group-text">$</span>{{ form.revenue }}</div>
-                                {{ form.revenue.errors }}
-                            </div>
-                        </div>
-
-                        <!-- International -->
-                        <h5 class="fw-bold mt-4 mb-3"><i class="bi bi-globe"></i> International</h5>
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                {{ form.original_language.label_tag }}
-                                {{ form.original_language }}
-                                {{ form.original_language.errors }}
-                            </div>
-                            <div class="col-md-6">
-                                {{ form.production_companies.label_tag }}
-                                {{ form.production_companies }}
-                                {{ form.production_companies.errors }}
-                            </div>
-                        </div>
-                        <div class="row g-3 mt-1">
-                            <div class="col-md-6">
-                                {{ form.production_countries.label_tag }}
-                                {{ form.production_countries }}
-                                {{ form.production_countries.errors }}
-                            </div>
-                            <div class="col-md-6">
-                                {{ form.spoken_languages.label_tag }}
-                                {{ form.spoken_languages }}
-                                {{ form.spoken_languages.errors }}
-                            </div>
-                        </div>
-
-                        <!-- Buttons -->
-                        <div class="d-flex justify-content-between align-items-center mt-5 pt-3 border-top">
-                            <a href="{% url 'movie_management' %}" class="btn btn-outline-secondary px-4">
-                                <i class="bi bi-arrow-left"></i> Cancel
-                            </a>
-                            <button type="submit" class="btn btn-success px-5">
-                                <i class="bi bi-check-lg"></i> Save Changes
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+  <div class="row justify-content-center">
+    <div class="col-lg-10 col-md-12">
+      <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-header bg-white py-3 border-bottom-0">
+          <h2 class="mb-0 fw-bold text-primary">
+            <i class="bi bi-pencil-square"></i> Edit Movie
+          </h2>
+          <p class="text-muted mt-2 mb-0">
+            Editing: <strong>{{ movie.title }}</strong>
+          </p>
         </div>
+        <div class="card-body p-4">
+          <form method="POST" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+              <div class="alert alert-danger d-flex align-items-center" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <div>{{ form.non_field_errors }}</div>
+              </div>
+            {% endif %}
+
+            <!-- ========== Basic Information ========== -->
+            <h5 class="fw-bold mb-3">
+              <i class="bi bi-info-circle"></i> Basic Information
+            </h5>
+            <div class="row g-3">
+              <div class="col-md-8">
+                <label for="{{ form.title.id_for_label }}" class="form-label fw-semibold">
+                  Title <span class="text-danger">*</span>
+                </label>
+                {{ form.title }}
+                {{ form.title.errors }}
+              </div>
+              <div class="col-md-4">
+                <label for="{{ form.content_type.id_for_label }}" class="form-label fw-semibold">
+                  Content Type
+                </label>
+                {{ form.content_type }}
+                {{ form.content_type.errors }}
+              </div>
+            </div>
+
+            <div class="mb-3 mt-3">
+              <label for="{{ form.description.id_for_label }}" class="form-label fw-semibold">
+                Description
+              </label>
+              {{ form.description }}
+              {{ form.description.errors }}
+            </div>
+
+            <!-- ========== Poster ========== -->
+            <h5 class="fw-bold mt-4 mb-3">
+              <i class="bi bi-image"></i> Poster
+            </h5>
+            <div class="mb-3">
+              <div class="mb-2">
+                {% if movie.poster %}
+                  <img id="poster-preview"
+                       src="{{ movie.poster }}"
+                       alt="Current poster"
+                       class="img-thumbnail rounded"
+                       style="max-height: 180px;"
+                       onerror="this.onerror=null; this.style.display='none';">
+                {% else %}
+                  <img id="poster-preview"
+                       src="#"
+                       alt="Poster preview"
+                       class="img-thumbnail rounded d-none"
+                       style="max-height: 180px;">
+                {% endif %}
+              </div>
+              <label for="{{ form.poster.id_for_label }}" class="form-label fw-semibold">
+                Poster URL
+              </label>
+              {{ form.poster }}
+              {{ form.poster.errors }}
+              <div class="form-text text-muted small">
+                Paste a poster image URL (e.g. from TMDB).
+              </div>
+            </div>
+
+            <!-- ========== Details ========== -->
+            <h5 class="fw-bold mt-4 mb-3">
+              <i class="bi bi-film"></i> Details
+            </h5>
+            <div class="row g-3">
+              <div class="col-md-3">
+                <label for="{{ form.year.id_for_label }}" class="form-label fw-semibold">
+                  Year
+                </label>
+                {{ form.year }}
+                {{ form.year.errors }}
+              </div>
+              <div class="col-md-3">
+                <label for="{{ form.duration.id_for_label }}" class="form-label fw-semibold">
+                  Duration (minutes)
+                </label>
+                {{ form.duration }}
+                {{ form.duration.errors }}
+              </div>
+              <div class="col-md-3">
+                <label for="{{ form.quality.id_for_label }}" class="form-label fw-semibold">
+                  Quality
+                </label>
+                {{ form.quality }}
+                {{ form.quality.errors }}
+              </div>
+              <div class="col-md-3">
+                <label for="{{ form.rating.id_for_label }}" class="form-label fw-semibold">
+                  Rating (0–10)
+                </label>
+                {{ form.rating }}
+                {{ form.rating.errors }}
+              </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+              <div class="col-md-4">
+                <label for="{{ form.category.id_for_label }}" class="form-label fw-semibold">
+                  Category
+                </label>
+                {{ form.category }}
+                {{ form.category.errors }}
+              </div>
+              <div class="col-md-4">
+                <label for="{{ form.language.id_for_label }}" class="form-label fw-semibold">
+                  Language
+                </label>
+                {{ form.language }}
+                {{ form.language.errors }}
+              </div>
+              <div class="col-md-4">
+                <label for="{{ form.status.id_for_label }}" class="form-label fw-semibold">
+                  Status
+                </label>
+                {{ form.status }}
+                {{ form.status.errors }}
+              </div>
+            </div>
+
+            <!-- ========== Series / Episode ========== -->
+            <h5 class="fw-bold mt-4 mb-3">
+              <i class="bi bi-collection-play"></i> Series (optional)
+            </h5>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label for="{{ form.season.id_for_label }}" class="form-label fw-semibold">
+                  Season
+                </label>
+                {{ form.season }}
+                {{ form.season.errors }}
+              </div>
+              <div class="col-md-4">
+                <label for="{{ form.episode.id_for_label }}" class="form-label fw-semibold">
+                  Episode
+                </label>
+                {{ form.episode }}
+                {{ form.episode.errors }}
+              </div>
+              <div class="col-md-4">
+                <label for="{{ form.is_featured.id_for_label }}" class="form-label fw-semibold d-block">
+                  Featured
+                </label>
+                <div class="form-check form-switch mt-2">
+                  {{ form.is_featured }}
+                  <label class="form-check-label" for="{{ form.is_featured.id_for_label }}">
+                    Show on homepage
+                  </label>
+                </div>
+                {{ form.is_featured.errors }}
+              </div>
+            </div>
+
+            <!-- ========== Tags ========== -->
+            <h5 class="fw-bold mt-4 mb-3">
+              <i class="bi bi-tags"></i> Tags
+            </h5>
+            <div class="mb-3">
+              <label for="{{ form.tags.id_for_label }}" class="form-label fw-semibold">
+                Comma-separated tags
+              </label>
+              {{ form.tags }}
+              {{ form.tags.errors }}
+              <div class="form-text text-muted small">
+                Example: <code>action, thriller, 2024</code>
+              </div>
+            </div>
+
+            <!-- ========== Buttons ========== -->
+            <div class="d-flex justify-content-between align-items-center mt-5 pt-3 border-top">
+              <a href="{% url 'movie_management' %}" class="btn btn-outline-secondary px-4">
+                <i class="bi bi-arrow-left"></i> Cancel
+              </a>
+              <button type="submit" class="btn btn-success px-5">
+                <i class="bi bi-check-lg"></i> Save Changes
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
+  </div>
 </div>
 
-<!-- Live poster preview -->
+<!-- Live poster URL preview -->
 <script>
-    document.addEventListener("DOMContentLoaded", function() {
-        const posterInput = document.querySelector('input[name="poster"]');
-        const previewImg = document.getElementById("poster-preview");
-        if (posterInput && previewImg) {
-            if (previewImg.src && previewImg.src !== "#") {
-                previewImg.dataset.original = previewImg.src;
-            }
-            posterInput.addEventListener("change", function(event) {
-                const file = event.target.files[0];
-                if (file) {
-                    const reader = new FileReader();
-                    reader.onload = function(e) {
-                        previewImg.src = e.target.result;
-                        previewImg.classList.remove("d-none");
-                    };
-                    reader.readAsDataURL(file);
-                } else {
-                    if (previewImg.dataset.original) {
-                        previewImg.src = previewImg.dataset.original;
-                        previewImg.classList.remove("d-none");
-                    } else {
-                        previewImg.classList.add("d-none");
-                        previewImg.src = "#";
-                    }
-                }
-            });
-        }
+  document.addEventListener("DOMContentLoaded", function () {
+    const posterInput = document.getElementById("{{ form.poster.id_for_label }}");
+    const previewImg = document.getElementById("poster-preview");
+    if (!posterInput || !previewImg) return;
+
+    // Seed from current value if any
+    const current = (posterInput.value || "").trim();
+    if (current) {
+      previewImg.src = current;
+      previewImg.classList.remove("d-none");
+    }
+
+    posterInput.addEventListener("input", function () {
+      const url = (this.value || "").trim();
+      if (url && (url.startsWith("http://") || url.startsWith("https://"))) {
+        previewImg.src = url;
+        previewImg.classList.remove("d-none");
+        previewImg.style.display = "";
+      } else if (!url) {
+        previewImg.classList.add("d-none");
+      }
     });
+  });
 </script>
 {% endblock %}

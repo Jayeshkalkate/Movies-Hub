@@ -7,7 +7,7 @@
   <div class="row justify-content-center">
     <div class="col-md-8 col-lg-6">
       <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
-        <!-- Header with user greeting -->
+        <!-- Header -->
         <div class="card-header bg-primary text-white py-3">
           <div class="d-flex align-items-center">
             <i class="bi bi-person-circle fs-1 me-3"></i>
@@ -19,43 +19,54 @@
         </div>
 
         <div class="card-body p-4">
-          <!-- Profile Picture Section -->
-          {% if user.profile_picture %}
-          <div class="text-center mb-4">
-            <img src="{{ user.profile_picture.url }}" alt="{{ user.username }}"
-                 class="rounded-circle img-thumbnail"
-                 style="width: 120px; height: 120px; object-fit: cover;" />
-            <h5 class="mt-2">{{ user.get_full_name|default:user.username }}</h5>
-          </div>
-          {% else %}
+          <!-- Avatar (fallback only — CustomUser has no profile_picture field) -->
           <div class="text-center mb-4">
             <div class="rounded-circle bg-secondary bg-opacity-10 d-inline-flex p-3"
                  style="width: 120px; height: 120px;">
               <i class="bi bi-person fs-1 m-auto text-secondary"></i>
             </div>
-            <h5 class="mt-2">{{ user.get_full_name|default:user.username }}</h5>
+            <h5 class="mt-2 mb-0">{{ user.get_full_name|default:user.username }}</h5>
           </div>
-          {% endif %}
 
-          <!-- User Details Table -->
+          <!-- User Details -->
           <div class="table-responsive">
-            <table class="table table-borderless">
+            <table class="table table-borderless mb-0">
               <tbody>
-                <tr><th style="width:35%" class="text-muted"><i class="bi bi-person-badge"></i> Username:</th>
-                    <td class="fw-semibold">{{ user.username }}</td></tr>
-                <tr><th class="text-muted"><i class="bi bi-envelope"></i> Email:</th>
-                    <td>{{ user.email }}</td></tr>
+                <tr>
+                  <th style="width:35%" class="text-muted">
+                    <i class="bi bi-person-badge"></i> Username:
+                  </th>
+                  <td class="fw-semibold">{{ user.username }}</td>
+                </tr>
+                <tr>
+                  <th class="text-muted"><i class="bi bi-envelope"></i> Email:</th>
+                  <td>{{ user.email|default:"—" }}</td>
+                </tr>
                 {% if user.first_name or user.last_name %}
-                <tr><th class="text-muted"><i class="bi bi-person-vcard"></i> Full Name:</th>
-                    <td>{{ user.first_name }} {{ user.last_name }}</td></tr>
+                <tr>
+                  <th class="text-muted"><i class="bi bi-person-vcard"></i> Full Name:</th>
+                  <td>{{ user.first_name }} {{ user.last_name }}</td>
+                </tr>
                 {% endif %}
-                <tr><th class="text-muted"><i class="bi bi-calendar-check"></i> Date joined:</th>
-                    <td>{{ user.date_joined|date:"F d, Y" }}</td></tr>
-                <tr><th class="text-muted"><i class="bi bi-clock-history"></i> Last login:</th>
-                    <td>{{ user.last_login|date:"F d, Y H:i" }}</td></tr>
+                <tr>
+                  <th class="text-muted"><i class="bi bi-calendar-check"></i> Date joined:</th>
+                  <td>{{ user.date_joined|date:"F d, Y" }}</td>
+                </tr>
+                <tr>
+                  <th class="text-muted"><i class="bi bi-clock-history"></i> Last login:</th>
+                  <td>
+                    {% if user.last_login %}
+                      {{ user.last_login|date:"F d, Y H:i" }}
+                    {% else %}
+                      —
+                    {% endif %}
+                  </td>
+                </tr>
                 {% if user.is_staff %}
-                <tr><th class="text-muted"><i class="bi bi-shield-lock"></i> Role:</th>
-                    <td><span class="badge bg-info text-dark">Administrator</span></td></tr>
+                <tr>
+                  <th class="text-muted"><i class="bi bi-shield-lock"></i> Role:</th>
+                  <td><span class="badge bg-info text-dark">Administrator</span></td>
+                </tr>
                 {% endif %}
               </tbody>
             </table>
@@ -78,12 +89,16 @@
 
       <!-- Additional Links -->
       <div class="text-center mt-3">
-        <a href="{% url 'movie_management' %}" class="text-decoration-none small">
+        <a href="{% url 'video_list' %}" class="text-decoration-none small">
           <i class="bi bi-film"></i> Browse Movies
         </a>
         <span class="mx-2 text-muted">|</span>
         <a href="{% url 'my_watchlist' %}" class="text-decoration-none small">
           <i class="bi bi-bookmark-heart"></i> My Watchlist
+        </a>
+        <span class="mx-2 text-muted">|</span>
+        <a href="{% url 'verify_telegram' %}" class="text-decoration-none small">
+          <i class="bi bi-telegram"></i> Verify Telegram
         </a>
       </div>
     </div>

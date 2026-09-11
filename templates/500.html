@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Server Error{% endblock %}
+
+{% block extra_meta %}
+<meta name="robots" content="noindex, nofollow">
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6 text-center">
+
+      <!-- Icon -->
+      <div class="mb-4 position-relative d-inline-block">
+        <i class="bi bi-exclamation-octagon-fill"
+           style="font-size: 6rem; color: #ef4444; opacity: 0.9;"
+           aria-hidden="true"></i>
+        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+              style="font-size: 1.2rem;">
+          500
+        </span>
+      </div>
+
+      <!-- Heading -->
+      <h1 class="display-5 fw-bold mb-3">
+        Something went wrong
+      </h1>
+
+      <p class="lead mb-4" style="color: var(--text-muted);">
+        Our servers hit an unexpected snag while preparing this page.
+        Our team has been notified and is looking into it.
+      </p>
+
+      <div class="alert alert-warning border-0 rounded-4 d-inline-flex align-items-start text-start mb-4"
+           role="alert">
+        <i class="bi bi-info-circle-fill me-2 mt-1"></i>
+        <div class="small">
+          <strong>What you can try:</strong>
+          <ul class="mb-0 mt-1 ps-3">
+            <li>Refresh the page in a few seconds</li>
+            <li>Go back to the homepage</li>
+            <li>Contact support if the issue persists</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="d-flex flex-wrap gap-2 justify-content-center">
+        <a href="{% url 'home' %}" class="btn btn-primary px-4">
+          <i class="bi bi-house-door"></i> Back Home
+        </a>
+        <a href="javascript:location.reload()" class="btn btn-outline-primary px-4">
+          <i class="bi bi-arrow-clockwise"></i> Retry
+        </a>
+        <a href="{% url 'contact' %}" class="btn btn-outline-secondary px-4">
+          <i class="bi bi-envelope"></i> Contact Support
+        </a>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}

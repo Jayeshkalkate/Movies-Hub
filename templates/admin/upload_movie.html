@@ -1,84 +1,110 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Upload Movie | MoviesHub{% endblock %}
 
 {% block content %}
 <div class="container mt-5">
-    <div class="row justify-content-center">
-        <div class="col-lg-8 col-md-10">
-            <div class="card shadow-sm border-0 rounded-4">
-                <div class="card-header bg-white py-3 border-bottom-0">
-                    <h2 class="mb-0 fw-bold text-primary"><i class="bi bi-cloud-upload"></i> Upload Movie to Telegram</h2>
-                    <p class="text-muted mt-2">Fill in the details and select a movie file to upload</p>
-                </div>
-                <div class="card-body p-4">
-                    <form method="post" enctype="multipart/form-data" novalidate>
-                        {% csrf_token %}
-
-                        {% for field in form %}
-                            <div class="mb-4">
-                                <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
-                                    {{ field.label }}
-                                    {% if field.field.required %}<span class="text-danger">*</span>{% endif %}
-                                </label>
-
-                                {% if field.name == 'poster' %}
-                                    <div class="mb-2">
-                                        <img id="poster-preview" src="#" alt="Poster preview" class="img-thumbnail rounded d-none" style="max-height: 150px;">
-                                    </div>
-                                    {{ field }}
-                                {% elif field.name == 'movie_file' %}
-                                    {{ field }}
-                                    <div class="form-text text-muted small">Supported formats: MP4, MKV, AVI (max 2GB)</div>
-                                {% else %}
-                                    {{ field }}
-                                {% endif %}
-
-                                {% if field.help_text and field.name != 'movie_file' %}
-                                    <div class="form-text text-muted small">{{ field.help_text }}</div>
-                                {% endif %}
-                                {% for error in field.errors %}
-                                    <div class="invalid-feedback d-block">{{ error }}</div>
-                                {% endfor %}
-                            </div>
-                        {% endfor %}
-
-                        <div class="d-flex justify-content-between align-items-center mt-4 pt-2">
-                            <a href="{% url 'movie_management' %}" class="btn btn-outline-secondary px-4">
-                                <i class="bi bi-arrow-left"></i> Cancel
-                            </a>
-                            <button type="submit" class="btn btn-primary px-5">
-                                <i class="bi bi-upload"></i> Upload Movie
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+  <div class="row justify-content-center">
+    <div class="col-lg-8 col-md-10">
+      <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-header bg-white py-3 border-bottom-0">
+          <h2 class="mb-0 fw-bold text-primary">
+            <i class="bi bi-cloud-upload"></i> Upload Movie to Telegram
+          </h2>
+          <p class="text-muted mt-2 mb-0">
+            Fill in the details and select a movie file to upload
+          </p>
         </div>
+        <div class="card-body p-4">
+          <form method="post" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+              <div class="alert alert-danger d-flex align-items-center" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <div>{{ form.non_field_errors }}</div>
+              </div>
+            {% endif %}
+
+            {% for field in form %}
+              <div class="mb-4">
+                <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
+                  {{ field.label }}
+                  {% if field.field.required %}<span class="text-danger">*</span>{% endif %}
+                </label>
+
+                {{ field }}
+
+                {% if field.name == 'movie_file' %}
+                  <div class="form-text text-muted small">
+                    Supported formats: MP4, MKV, AVI, MOV, WEBM (max 2 GB)
+                  </div>
+                {% elif field.name == 'poster' %}
+                  <div class="form-text text-muted small">
+                    Paste a poster image URL (e.g. from TMDB).
+                    Preview appears below.
+                  </div>
+                  <div class="mt-2">
+                    <img id="poster-preview"
+                         src="#"
+                         alt="Poster preview"
+                         class="img-thumbnail rounded d-none"
+                         style="max-height: 180px;">
+                  </div>
+                {% elif field.help_text %}
+                  <div class="form-text text-muted small">{{ field.help_text|safe }}</div>
+                {% endif %}
+
+                {% for error in field.errors %}
+                  <div class="invalid-feedback d-block">{{ error }}</div>
+                {% endfor %}
+              </div>
+            {% endfor %}
+
+            <div class="d-flex justify-content-between align-items-center mt-4 pt-2 border-top">
+              <a href="{% url 'movie_management' %}" class="btn btn-outline-secondary px-4">
+                <i class="bi bi-arrow-left"></i> Cancel
+              </a>
+              <button type="submit" class="btn btn-primary px-5">
+                <i class="bi bi-upload"></i> Upload Movie
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
+  </div>
 </div>
 
-<!-- Live poster preview -->
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const posterInput = document.querySelector('input[name="poster"]');
-        const previewImg = document.getElementById('poster-preview');
-        if (posterInput && previewImg) {
-            posterInput.addEventListener('change', function(event) {
-                const file = event.target.files[0];
-                if (file) {
-                    const reader = new FileReader();
-                    reader.onload = function(e) {
-                        previewImg.src = e.target.result;
-                        previewImg.classList.remove('d-none');
-                    };
-                    reader.readAsDataURL(file);
-                } else {
-                    previewImg.src = '#';
-                    previewImg.classList.add('d-none');
-                }
-            });
+  document.addEventListener("DOMContentLoaded", function () {
+    // ---- Inject Bootstrap classes into raw widgets that lack them ----
+    document
+      .querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), select, textarea')
+      .forEach(function (el) {
+        if (el.type === "file") {
+          el.classList.add("form-control");
+        } else if (!el.classList.contains("form-control") && !el.classList.contains("form-select")) {
+          el.classList.add("form-control");
         }
-    });
+      });
+
+    // ---- Poster URL live preview (poster is a URL field, not a file) ----
+    const posterInput = document.querySelector('input[name="poster"]');
+    const previewImg = document.getElementById("poster-preview");
+    if (posterInput && previewImg) {
+      posterInput.addEventListener("input", function () {
+        const url = (this.value || "").trim();
+        if (url && (url.startsWith("http://") || url.startsWith("https://"))) {
+          previewImg.src = url;
+          previewImg.classList.remove("d-none");
+        } else if (!url) {
+          previewImg.classList.add("d-none");
+          previewImg.src = "#";
+        }
+      });
+    }
+  });
 </script>
 {% endblock %}
