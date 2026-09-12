@@ -63,6 +63,7 @@ from .services.gemini_search import (
 )
 from .services.recommendations import get_recommendations
 from .services.telegram_upload import upload_video_to_channel
+from .services.universe_linker import auto_link_movie
 from .telegram_utils import (
     check_telegram_membership,
     generate_verification_code,
@@ -810,6 +811,10 @@ def upload_movie(request):
                 f"https://t.me/c/{chat_link_part}/{sent_message.message_id}"
             )
             movie.save()
+
+            # Same auto-distribution the bot uses: no manual multiverse
+            # linking step needed for titles already in the registry.
+            auto_link_movie(movie)
 
             messages.success(
                 request, f"Movie '{movie.title}' uploaded successfully!"

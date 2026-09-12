@@ -191,6 +191,12 @@ def _save_movie(channel: TelegramChannel, message, metadata: dict):
                 changed = True
         if changed:
             movie.save()
+
+    # Backfilled titles get the same automatic universe distribution as
+    # live bot forwards and web uploads.
+    from coremovieshub.services.universe_linker import auto_link_movie
+    auto_link_movie(movie)
+
     return movie, created
 
 

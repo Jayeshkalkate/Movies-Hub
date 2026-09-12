@@ -461,6 +461,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from coremovieshub.models import TelegramChannel, TelegramMovie
+from coremovieshub.services.universe_linker import auto_link_movie
 from metadata.manager import get_manager
 
 logger = logging.getLogger(__name__)
@@ -575,6 +576,16 @@ def save_movie_from_metadata(
             logger.info("Movie updated: %s", movie.title)
     else:
         logger.info("Movie saved: %s (ID %s)", movie.title, movie.pk)
+
+    # Auto-distribute into the multiverse: if this title matches a known
+    # cinematic universe (see coremovieshub/universe_data.py), link it in
+    # automatically — no manual admin step needed. Never blocks the save.
+    membership = auto_link_movie(movie)
+    if membership:
+        logger.info(
+            "🌌 '%s' auto-linked to universe '%s' (#%s)",
+            movie.title, membership.universe.name, membership.watch_order,
+        )
 
     return movie
 
