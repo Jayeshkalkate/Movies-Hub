@@ -1328,62 +1328,6 @@
         }
         .mh-veil.is-on { opacity: 1; }
 
-        /* ── Floating player control bar ──────────────────────────────── */
-        .mh-player {
-            position: fixed; left: 50%; bottom: 20px; z-index: 9990;
-            width: min(760px, calc(100vw - 32px));
-            transform: translate(-50%, 140%);
-            opacity: 0; pointer-events: none;
-            display: flex; align-items: center; gap: .85rem;
-            padding: .7rem .95rem; border-radius: 16px;
-            background: rgba(14,14,14,.86);
-            border: 1px solid rgba(255,255,255,.1);
-            backdrop-filter: blur(22px) saturate(160%);
-            box-shadow: 0 24px 60px rgba(0,0,0,.65);
-            transition: transform .45s var(--mh-ease), opacity .35s var(--mh-ease);
-        }
-        .mh-player.is-mounted { pointer-events: auto; }
-        .mh-player.is-visible { transform: translate(-50%, 0); opacity: 1; }
-        .mh-player__btn {
-            background: none; border: 0; color: #e9e9ec; cursor: pointer;
-            width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
-            transition: all .25s var(--mh-ease);
-        }
-        .mh-player__btn:hover { background: rgba(255,255,255,.12); color: #fff; transform: scale(1.1); }
-        .mh-player__btn--play { background: var(--mh-accent); color: #fff; width: 40px; height: 40px; }
-        .mh-player__btn--play:hover { background: var(--mh-accent-2); }
-        .mh-player__track {
-            flex: 1 1 auto; height: 4px; border-radius: 99px;
-            background: rgba(255,255,255,.16); position: relative; cursor: pointer;
-        }
-        .mh-player__fill {
-            position: absolute; inset: 0 auto 0 0; width: 32%;
-            border-radius: 99px; background: var(--mh-accent);
-            box-shadow: 0 0 12px rgba(229,9,20,.6);
-        }
-        .mh-player__fill::after {
-            content: ""; position: absolute; right: -5px; top: 50%;
-            width: 11px; height: 11px; border-radius: 50%; background: #fff;
-            transform: translateY(-50%) scale(0);
-            transition: transform .25s var(--mh-ease);
-        }
-        .mh-player:hover .mh-player__fill::after { transform: translateY(-50%) scale(1); }
-        .mh-player__time { font-size: .74rem; color: #a1a1a6; font-variant-numeric: tabular-nums; }
-        .mh-player__title {
-            font-size: .82rem; font-weight: 600; color: #fff;
-            max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        }
-        @media (max-width: 575px) { .mh-player__title, .mh-player__time { display: none; } }
-
-        /* ── Section helpers ──────────────────────────────────────────── */
-        .mh-section-black { background: var(--bg-secondary); }
-        .mh-reveal { opacity: 0; transform: translateY(26px); }
-        .mh-reveal.is-in { opacity: 1; transform: none; transition: opacity .6s var(--mh-ease), transform .6s var(--mh-ease); }
-
-        @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-        }
-
         /* ── Library / search / watchlist grid cards ──────────────────── */
         .netflix-card, .poster-wrapper {
             transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
@@ -1899,30 +1843,9 @@
 
     <!-- ═══════════════════════════════════════════════════════════════════
          MOVIESHUB · PREMIUM INTERACTION LAYER
-         Rails (drag + inertia) · search · skeletons · player bar · transitions
+         Rails (drag + inertia) · search · skeletons · transitions
          ═══════════════════════════════════════════════════════════════════ -->
     <div class="mh-veil" id="mhVeil" aria-hidden="true"></div>
-
-    <div class="mh-player is-mounted" id="mhPlayer" role="region" aria-label="Player controls">
-        <button class="mh-player__btn mh-player__btn--play" id="mhPlayPause" aria-label="Play or pause">
-            <i class="fas fa-play" aria-hidden="true"></i>
-        </button>
-        <button class="mh-player__btn" aria-label="Rewind 10 seconds" data-mh-seek="-10">
-            <i class="fas fa-rotate-left" aria-hidden="true"></i>
-        </button>
-        {% comment %} <span class="mh-player__title" id="mhPlayerTitle">MoviesHub Preview</span> {% endcomment %}
-        <span class="mh-player__time" id="mhTimeNow">00:00</span>
-        <div class="mh-player__track" id="mhTrack" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-            <div class="mh-player__fill" id="mhFill" style="width:0%"></div>
-        </div>
-        <span class="mh-player__time" id="mhTimeTotal">02:14</span>
-        <button class="mh-player__btn" id="mhMute" aria-label="Mute">
-            <i class="fas fa-volume-high" aria-hidden="true"></i>
-        </button>
-        <button class="mh-player__btn" id="mhFull" aria-label="Fullscreen">
-            <i class="fas fa-expand" aria-hidden="true"></i>
-        </button>
-    </div>
 
     <script>
     (function () {
@@ -2081,7 +2004,7 @@
                     ghost.style.transform = "translate(" + cx + "px," + cy + "px) scale(" + s + ")";
                     ghost.style.borderRadius = "0px";
                     ghost.style.opacity = "0.32";
-                    veil.classList.add("is-on");
+                    if (veil) veil.classList.add("is-on");
                 });
                 setTimeout(function () { window.location.href = href; }, 430);
             });
@@ -2091,89 +2014,9 @@
             });
         }
 
-        /* ── 6. Idle-aware player control bar ───────────────────────── */
-        function initPlayer() {
-            var bar = document.getElementById("mhPlayer");
-            if (!bar) return;
-            var idle, playing = false, pct = 0, tick = null;
-            var playBtn = document.getElementById("mhPlayPause");
-            var fill = document.getElementById("mhFill");
-            var track = document.getElementById("mhTrack");
-            var now = document.getElementById("mhTimeNow");
-            var mute = document.getElementById("mhMute");
-            var full = document.getElementById("mhFull");
-            var TOTAL = 134;
-
-            function show() {
-                bar.classList.add("is-visible");
-                clearTimeout(idle);
-                idle = setTimeout(function () {
-                    if (!bar.matches(":hover") && !bar.contains(document.activeElement)) {
-                        bar.classList.remove("is-visible");
-                    }
-                }, 2600);
-            }
-            function fmt(s) {
-                var m = Math.floor(s / 60), ss = Math.floor(s % 60);
-                return (m < 10 ? "0" : "") + m + ":" + (ss < 10 ? "0" : "") + ss;
-            }
-            function paint() {
-                fill.style.width = pct + "%";
-                now.textContent = fmt(TOTAL * pct / 100);
-                track.setAttribute("aria-valuenow", Math.round(pct));
-            }
-            function setPlay(on) {
-                playing = on;
-                playBtn.innerHTML = '<i class="fas fa-' + (on ? "pause" : "play") + '"></i>';
-                clearInterval(tick);
-                if (on) tick = setInterval(function () {
-                    pct = pct >= 100 ? 0 : pct + 100 / TOTAL / 2;
-                    paint();
-                }, 500);
-            }
-            playBtn.addEventListener("click", function () { setPlay(!playing); show(); });
-            bar.querySelectorAll("[data-mh-seek]").forEach(function (b) {
-                b.addEventListener("click", function () {
-                    pct = Math.min(100, Math.max(0, pct + (parseInt(b.dataset.mhSeek, 10) / TOTAL) * 100));
-                    paint(); show();
-                });
-            });
-            track.addEventListener("click", function (e) {
-                var r = track.getBoundingClientRect();
-                pct = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
-                paint(); show();
-            });
-            mute.addEventListener("click", function () {
-                var m = mute.firstElementChild.classList.toggle("fa-volume-xmark");
-                mute.firstElementChild.classList.toggle("fa-volume-high", !m);
-                show();
-            });
-            full.addEventListener("click", function () {
-                if (!document.fullscreenElement) { (document.documentElement.requestFullscreen || function () {}).call(document.documentElement); }
-                else if (document.exitFullscreen) { document.exitFullscreen(); }
-                show();
-            });
-            ["mousemove", "touchstart", "keydown", "scroll"].forEach(function (ev) {
-                window.addEventListener(ev, show, { passive: true });
-            });
-            bar.addEventListener("mouseenter", function () { clearTimeout(idle); });
-            bar.addEventListener("mouseleave", show);
-            document.addEventListener("keydown", function (e) {
-                if (e.code === "Space" && !/^(INPUT|TEXTAREA|BUTTON)$/.test(document.activeElement.tagName)) {
-                    e.preventDefault(); setPlay(!playing); show();
-                }
-            });
-            paint(); show();
-            window.MHPlayer = {
-                show: show,
-                setTitle: function (t) { document.getElementById("mhPlayerTitle").textContent = t; },
-                toggle: function () { setPlay(!playing); }
-            };
-        }
-
         function boot() {
             revealSkeletons(); initReveal(); initRails();
-            initSearch(); initTransition(); initPlayer();
+            initSearch(); initTransition();
         }
         if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
         else boot();
