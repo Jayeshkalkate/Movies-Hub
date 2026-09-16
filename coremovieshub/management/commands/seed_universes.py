@@ -23,6 +23,7 @@ from coremovieshub.models import (
     UniverseMembership,
 )
 from coremovieshub.universe_data import UNIVERSES
+from coremovieshub.services.universe_linker import ensure_universe_backdrop
 
 
 class Command(BaseCommand):
@@ -99,6 +100,7 @@ class Command(BaseCommand):
                     + (f" → linked to #{movie.id}" if movie else " → not in DB yet")
                 ))
 
+            ensure_universe_backdrop(universe)
             total_created += 1
 
         self.stdout.write(self.style.SUCCESS(

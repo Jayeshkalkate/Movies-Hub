@@ -142,19 +142,65 @@ def find_best_match(title: str, year: Optional[int] = None) -> Optional[Universe
 
 def get_or_create_universe(spec: dict) -> CinematicUniverse:
     """Create (or refresh) the CinematicUniverse row for a registry spec."""
+    defaults = {
+        "name": spec["name"],
+        "studio": spec.get("studio", ""),
+        "accent_color": spec.get("accent_color", "#e50914"),
+        "is_featured": spec.get("is_featured", False),
+        "description": spec.get("description", ""),
+    }
+    # Only touch logo_url/backdrop_url when the registry explicitly sets
+    # one — otherwise leave whatever is already on the row alone. This
+    # matters once `ensure_universe_backdrop()` (below) has derived a
+    # banner from a linked movie's own artwork: a later re-run of this
+    # function (e.g. the next movie in the same universe gets linked)
+    # must not wipe that back out to null.
+    if spec.get("logo_url"):
+        defaults["logo_url"] = spec["logo_url"]
+    if spec.get("backdrop_url"):
+        defaults["backdrop_url"] = spec["backdrop_url"]
+
     universe, _ = CinematicUniverse.objects.update_or_create(
         slug=slugify(spec["name"]),
-        defaults={
-            "name": spec["name"],
-            "studio": spec.get("studio", ""),
-            "accent_color": spec.get("accent_color", "#e50914"),
-            "is_featured": spec.get("is_featured", False),
-            "description": spec.get("description", ""),
-            "logo_url": spec.get("logo_url") or None,
-            "backdrop_url": spec.get("backdrop_url") or None,
-        },
+        defaults=defaults,
     )
     return universe
+
+
+def ensure_universe_backdrop(universe: CinematicUniverse) -> None:
+    """
+    Give the universe a cinematic banner if it doesn't have one yet, by
+    borrowing the banner (or poster, as a fallback) already stored on one
+    of its own linked movies — the same TMDB-sourced artwork shown on
+    that movie's own details page. Never overwrites a banner that's
+    already set (manually or previously derived).
+    """
+    if universe.backdrop_url:
+        return
+
+    candidates = (
+        universe.memberships
+        .filter(movie__isnull=False)
+        .order_by("watch_order")
+        .select_related("movie")
+    )
+
+    image = None
+    for membership in candidates:
+        movie = membership.movie
+        if getattr(movie, "banner", None):
+            image = movie.banner
+            break
+    if not image:
+        for membership in candidates:
+            movie = membership.movie
+            if getattr(movie, "poster", None):
+                image = movie.poster
+                break
+
+    if image:
+        universe.backdrop_url = image
+        universe.save(update_fields=["backdrop_url"])
 
 
 def auto_link_movie(movie: TelegramMovie) -> Optional[UniverseMembership]:
@@ -200,6 +246,8 @@ def auto_link_movie(movie: TelegramMovie) -> Optional[UniverseMembership]:
                     "movie": movie,
                 },
             )
+
+            ensure_universe_backdrop(universe)
 
         logger.info(
             "Universe auto-link: %r (%s) -> %s #%s [%s] (score=%.2f, year_ok=%s)",

@@ -309,9 +309,15 @@
           <div class="card shadow-sm border-0 rounded-4 bg-light">
             <div class="card-body">
               <div class="d-flex flex-wrap gap-3 justify-content-center justify-content-lg-start">
-                <a href="{% url 'watch_movie' movie.id %}" class="btn btn-success btn-lg">
-                  <i class="bi bi-play-circle"></i> Watch Movie
-                </a>
+                {% if trailer_url %}
+                  <a href="{{ trailer_url }}" target="_blank" rel="noopener" class="btn btn-success btn-lg">
+                    <i class="bi bi-play-circle"></i> Watch Trailer
+                  </a>
+                {% else %}
+                  <button type="button" class="btn btn-success btn-lg" disabled>
+                    <i class="bi bi-play-circle"></i> Trailer unavailable
+                  </button>
+                {% endif %}
 
                 {% if movie.can_download_from_website %}
                   <a href="{% url 'website_download' movie.id %}" class="btn btn-primary btn-lg">

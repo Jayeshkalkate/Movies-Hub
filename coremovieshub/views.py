@@ -55,6 +55,7 @@ from .models import (
     MembershipVerification,
     TelegramChannel,
     TelegramMovie,
+    TMDBMovie,
     WatchList,
 )
 from .services.gemini_search import (
@@ -247,6 +248,19 @@ def movie_detail(request, movie_id):
         logger.warning("Recommendations failed for movie %s: %s", movie.id, exc)
         recommendations = []
 
+    # Trailer link is best-effort too, and comes from the movie's own
+    # TMDB record (trailer_key), never from Telegram content.
+    trailer_url = ""
+    if movie.tmdb_id:
+        tmdb_movie = (
+            TMDBMovie.objects
+            .filter(tmdb_id=movie.tmdb_id)
+            .only("trailer_key")
+            .first()
+        )
+        if tmdb_movie:
+            trailer_url = tmdb_movie.trailer_url
+
     return render(
         request,
         "movies/movie_detail.html",
@@ -254,6 +268,7 @@ def movie_detail(request, movie_id):
             "movie": movie,
             "is_verified": verification.membership_status,
             "recommendations": recommendations,
+            "trailer_url": trailer_url,
         },
     )
 
