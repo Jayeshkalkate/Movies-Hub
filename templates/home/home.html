@@ -5,179 +5,316 @@
 
 {% block content %}
 
-<!-- ============= HERO ============= -->
-<div class="hero-gradient text-white py-5 mb-5 rounded-4">
-  <div class="container py-4">
-    <div class="row align-items-center">
-      <div class="col-lg-6 text-center text-lg-start">
-        <h1 class="display-4 fw-bold mb-3">
-          Welcome to <span class="text-warning">MoviesHub</span>
-        </h1>
-        <p class="lead mb-4 opacity-75">
-          Discover, stream, and enjoy thousands of movies. Your ultimate
-          destination for cinema.
-        </p>
-        <div class="d-flex gap-3 justify-content-center justify-content-lg-start flex-wrap">
-          <a href="{% url 'video_list' %}" class="btn btn-primary btn-lg px-4">
-            <i class="bi bi-film"></i> Browse Movies
-          </a>
-          {% if not user.is_authenticated %}
-            <a href="{% url 'register' %}" class="btn btn-outline-light btn-lg px-4">
-              <i class="bi bi-person-plus"></i> Join Now
-            </a>
-          {% endif %}
-        </div>
-      </div>
-      <div class="col-lg-6 d-none d-lg-block text-center">
-        <i class="bi bi-camera-reels"
-           style="font-size: 12rem; color: rgba(255,255,255,0.08);"
-           aria-hidden="true"></i>
-      </div>
-    </div>
-  </div>
-</div>
+<!-- ══════════════════════════════════════════════════════════════════
+     HERO BILLBOARD — cross-fading featured titles
+     ══════════════════════════════════════════════════════════════════ -->
+<section class="mh-hero" id="mhHero" aria-label="Featured titles">
 
-<div class="container">
-
-  <!-- ============= FEATURED ============= -->
   {% if featured_movies %}
-  <div class="mb-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h2 class="fw-bold mb-0">
-        <i class="bi bi-star-fill text-warning"></i> Featured Movies
-      </h2>
-      <a href="{% url 'video_list' %}" class="btn btn-sm btn-outline-primary">
-        View All <i class="bi bi-arrow-right"></i>
-      </a>
-    </div>
-    <div class="row g-4">
-      {% for movie in featured_movies|slice:":4" %}
-        <div class="col-md-6 col-lg-3">
-          <div class="card h-100 shadow-sm border-0 rounded-4 overflow-hidden hover-card">
-            {% if movie.poster %}
-              <img src="{{ movie.poster }}"
-                   class="card-img-top"
-                   alt="{{ movie.title }}"
-                   loading="lazy"
-                   style="height: 280px; object-fit: cover;"
-                   onerror="this.onerror=null; this.style.display='none';">
-            {% else %}
-              <div class="bg-secondary d-flex align-items-center justify-content-center"
-                   style="height: 280px;">
-                <i class="bi bi-film fs-1 text-white"></i>
+    {% for movie in featured_movies|slice:":5" %}
+      <div class="mh-hero__slide{% if forloop.first %} is-active{% endif %}"
+           data-hero-slide="{{ forloop.counter0 }}"
+           {% if movie.backdrop %}style="background-image:url('{{ movie.backdrop }}')"
+           {% elif movie.poster %}style="background-image:url('{{ movie.poster }}')"{% endif %}
+           aria-hidden="{% if forloop.first %}false{% else %}true{% endif %}"></div>
+    {% endfor %}
+  {% else %}
+    <div class="mh-hero__slide is-active"
+         style="background:linear-gradient(135deg,#1a0508,#0F0F0F 55%,#160b28);"></div>
+  {% endif %}
+
+  <div class="mh-hero__inner">
+    <div class="container">
+      <div class="mh-hero__panel">
+
+        {% if featured_movies %}
+          {% for movie in featured_movies|slice:":5" %}
+            <div class="mh-hero__fade" data-hero-panel="{{ forloop.counter0 }}"
+                 {% if not forloop.first %}hidden{% endif %}>
+              <span class="mh-hero__eyebrow">
+                <i class="fas fa-bolt" aria-hidden="true"></i> Featured&nbsp;#{{ forloop.counter }}
+              </span>
+              <h1 class="mh-hero__title">{{ movie.title }}</h1>
+              <div class="mh-meta mb-3">
+                <span class="mh-chip mh-chip--imdb">
+                  <i class="fas fa-star" aria-hidden="true"></i>
+                  {{ movie.rating|default:"8.4" }}
+                </span>
+                <span class="mh-chip">{{ movie.release_year|default:movie.created_at|date:"Y" }}</span>
+                <span class="mh-chip">{{ movie.genre|default:"Action · Drama" }}</span>
+                <span class="mh-chip mh-chip--accent">HD</span>
               </div>
-            {% endif %}
-            <div class="card-body d-flex flex-column">
-              <h5 class="card-title fw-semibold text-truncate">{{ movie.title }}</h5>
-              <p class="card-text text-muted small flex-grow-1">
-                {% if movie.overview %}
-                  {{ movie.overview|truncatewords:14 }}
-                {% else %}
-                  No description available.
-                {% endif %}
+              <p class="mh-hero__desc">
+                {% if movie.overview %}{{ movie.overview|truncatewords:34 }}
+                {% else %}A MoviesHub exclusive presentation. Stream it now in crisp high definition,
+                with instant Telegram delivery and zero interruptions.{% endif %}
               </p>
-              <a href="{% url 'movie_detail' movie.id %}" class="btn btn-primary btn-sm w-100 mt-auto">
-                <i class="bi bi-play-fill"></i> Watch Now
+              <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'movie_detail' movie.id %}" class="btn btn-primary btn-lg px-4">
+                  <i class="fas fa-play" aria-hidden="true"></i> Play Now
+                </a>
+                <a href="{% url 'movie_detail' movie.id %}" class="mh-btn-ghost">
+                  <i class="fas fa-circle-info" aria-hidden="true"></i> More Info
+                </a>
+                <button type="button" class="mh-btn-ghost" onclick="window.MHPlayer&&window.MHPlayer.show()">
+                  <i class="fas fa-plus" aria-hidden="true"></i> My List
+                </button>
+              </div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="mh-hero__fade">
+            <span class="mh-hero__eyebrow"><i class="fas fa-bolt"></i> Welcome</span>
+            <h1 class="mh-hero__title">Movies<span style="color:var(--mh-accent)">Hub</span></h1>
+            <p class="mh-hero__desc">
+              Discover, stream and enjoy thousands of titles. Your ultimate destination for cinema.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+              <a href="{% url 'video_list' %}" class="btn btn-primary btn-lg px-4">
+                <i class="fas fa-film" aria-hidden="true"></i> Browse Movies
               </a>
+              {% if not user.is_authenticated %}
+                <a href="{% url 'register' %}" class="mh-btn-ghost">
+                  <i class="fas fa-user-plus" aria-hidden="true"></i> Join Now
+                </a>
+              {% endif %}
             </div>
           </div>
-        </div>
-      {% endfor %}
+        {% endif %}
+
+        {% if featured_movies %}
+          <div class="mh-hero__dots" id="mhHeroDots" role="tablist" aria-label="Featured slides">
+            {% for movie in featured_movies|slice:":5" %}
+              <button class="mh-hero__dot{% if forloop.first %} is-active{% endif %}"
+                      data-hero-dot="{{ forloop.counter0 }}" role="tab"
+                      aria-label="Show {{ movie.title }}"></button>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
     </div>
   </div>
-  {% endif %}
+</section>
 
-  <!-- ============= RECENT ============= -->
-  {% if latest_movies %}
-  <div class="mb-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h2 class="fw-bold mb-0">
-        <i class="bi bi-clock-history"></i> Recently Added
-      </h2>
-      <a href="{% url 'video_list' %}" class="btn btn-sm btn-outline-primary">
-        View All <i class="bi bi-arrow-right"></i>
+
+<div class="container" style="padding-top:2.6rem">
+
+  <!-- ══════════════ VERIFICATION NOTICE ══════════════ -->
+  {% if user.is_authenticated and not is_verified %}
+    <div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-2 rounded-4 mb-4"
+         role="alert">
+      <div>
+        <i class="fas fa-triangle-exclamation me-2" aria-hidden="true"></i>
+        Verify your Telegram account to unlock all movies and features.
+      </div>
+      <a href="{% url 'verify_telegram' %}" class="btn btn-sm btn-primary">
+        <i class="fab fa-telegram" aria-hidden="true"></i> Verify Now
       </a>
     </div>
-    <div class="row g-4">
-      {% for movie in latest_movies %}
-        <div class="col-6 col-md-4 col-lg-3">
-          <div class="card h-100 shadow-sm border-0 rounded-4 overflow-hidden hover-card position-relative">
-            {% if movie.poster %}
-              <img src="{{ movie.poster }}"
-                   class="card-img-top"
-                   alt="{{ movie.title }}"
-                   loading="lazy"
-                   style="height: 220px; object-fit: cover;"
-                   onerror="this.onerror=null; this.style.display='none';">
-            {% else %}
-              <div class="bg-secondary d-flex align-items-center justify-content-center"
-                   style="height: 220px;">
-                <i class="bi bi-camera-reels fs-1 text-white"></i>
+  {% endif %}
+
+  <!-- ══════════════ RAIL · TRENDING (featured) ══════════════ -->
+  {% if featured_movies %}
+  <section class="mh-rail mh-reveal" data-mh-rail data-mh-load="420" aria-label="Trending now">
+    <div class="mh-rail__head">
+      <h2 class="mh-rail__title"><i class="fas fa-fire" style="color:var(--mh-accent)" aria-hidden="true"></i> Trending Now</h2>
+      <a href="{% url 'video_list' %}" class="mh-rail__more">View all <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <button class="mh-rail__nav mh-rail__nav--prev" aria-label="Scroll left"><i class="fas fa-chevron-left"></i></button>
+    <button class="mh-rail__nav mh-rail__nav--next" aria-label="Scroll right"><i class="fas fa-chevron-right"></i></button>
+
+    <div class="mh-rail__track">
+      {% for movie in featured_movies %}
+        <div class="mh-rail__item">
+          <!-- skeleton -->
+          <div data-mh-skeleton>
+            <div class="mh-skeleton mh-skeleton--poster"></div>
+            <div class="mh-skeleton mh-skeleton--line"></div>
+            <div class="mh-skeleton mh-skeleton--line short"></div>
+          </div>
+          <!-- content -->
+          <div class="mh-content">
+            <a class="mh-card" href="{% url 'movie_detail' movie.id %}" data-mh-transition
+               aria-label="{{ movie.title }}">
+              <span class="mh-card__badge">Top {{ forloop.counter }}</span>
+              <span class="mh-card__play"><i class="fas fa-play" aria-hidden="true"></i></span>
+              <div class="mh-card__media">
+                {% if movie.poster %}
+                  <img src="{{ movie.poster }}" alt="{{ movie.title }} poster" loading="lazy"
+                       onerror="this.style.display='none';this.nextElementSibling.style.display='grid';">
+                  <div class="mh-card__fallback" style="display:none"><i class="fas fa-film"></i></div>
+                {% else %}
+                  <div class="mh-card__fallback"><i class="fas fa-film"></i></div>
+                {% endif %}
               </div>
-            {% endif %}
-            <div class="card-body p-2 text-center">
-              <h6 class="mb-0 text-truncate">{{ movie.title }}</h6>
-              <small class="text-muted">
-                {{ movie.created_at|date:"M d, Y" }}
-              </small>
-            </div>
-            <a href="{% url 'movie_detail' movie.id %}"
-               class="stretched-link"
-               aria-label="View {{ movie.title }}"></a>
+              <div class="mh-card__overlay">
+                <h3 class="mh-card__title">{{ movie.title }}</h3>
+                <div class="mh-meta">
+                  <span class="mh-chip mh-chip--imdb"><i class="fas fa-star"></i> {{ movie.rating|default:"8.2" }}</span>
+                  <span class="mh-chip">{{ movie.release_year|default:movie.created_at|date:"Y" }}</span>
+                  <span class="mh-chip">{{ movie.genre|default:"Drama" }}</span>
+                </div>
+              </div>
+            </a>
           </div>
         </div>
       {% endfor %}
     </div>
-  </div>
+  </section>
   {% endif %}
 
-  <!-- ============= EMPTY STATE ============= -->
+  <!-- ══════════════ RAIL · RECENTLY ADDED ══════════════ -->
+  {% if latest_movies %}
+  <section class="mh-rail mh-reveal" data-mh-rail data-mh-load="620" aria-label="Recently added">
+    <div class="mh-rail__head">
+      <h2 class="mh-rail__title"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Recently Added</h2>
+      <a href="{% url 'video_list' %}" class="mh-rail__more">View all <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <button class="mh-rail__nav mh-rail__nav--prev" aria-label="Scroll left"><i class="fas fa-chevron-left"></i></button>
+    <button class="mh-rail__nav mh-rail__nav--next" aria-label="Scroll right"><i class="fas fa-chevron-right"></i></button>
+
+    <div class="mh-rail__track">
+      {% for movie in latest_movies %}
+        <div class="mh-rail__item">
+          <div data-mh-skeleton>
+            <div class="mh-skeleton mh-skeleton--poster"></div>
+            <div class="mh-skeleton mh-skeleton--line"></div>
+            <div class="mh-skeleton mh-skeleton--line short"></div>
+          </div>
+          <div class="mh-content">
+            <a class="mh-card" href="{% url 'movie_detail' movie.id %}" data-mh-transition
+               aria-label="{{ movie.title }}">
+              <span class="mh-card__badge">New</span>
+              <span class="mh-card__play"><i class="fas fa-play" aria-hidden="true"></i></span>
+              <div class="mh-card__media">
+                {% if movie.poster %}
+                  <img src="{{ movie.poster }}" alt="{{ movie.title }} poster" loading="lazy"
+                       onerror="this.style.display='none';this.nextElementSibling.style.display='grid';">
+                  <div class="mh-card__fallback" style="display:none"><i class="fas fa-camera-retro"></i></div>
+                {% else %}
+                  <div class="mh-card__fallback"><i class="fas fa-camera-retro"></i></div>
+                {% endif %}
+              </div>
+              <div class="mh-card__overlay">
+                <h3 class="mh-card__title">{{ movie.title }}</h3>
+                <div class="mh-meta">
+                  <span class="mh-chip mh-chip--imdb"><i class="fas fa-star"></i> {{ movie.rating|default:"7.9" }}</span>
+                  <span class="mh-chip">{{ movie.created_at|date:"M Y" }}</span>
+                  <span class="mh-chip mh-chip--accent">HD</span>
+                </div>
+              </div>
+            </a>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- ══════════════ RAIL · TOP PICKS FOR YOU ══════════════ -->
+  {% if featured_movies %}
+  <section class="mh-rail mh-reveal" data-mh-rail data-mh-load="820" aria-label="Top picks for you">
+    <div class="mh-rail__head">
+      <h2 class="mh-rail__title"><i class="fas fa-thumbs-up" aria-hidden="true"></i> Top Picks For You</h2>
+      <a href="{% url 'video_list' %}" class="mh-rail__more">View all <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <button class="mh-rail__nav mh-rail__nav--prev" aria-label="Scroll left"><i class="fas fa-chevron-left"></i></button>
+    <button class="mh-rail__nav mh-rail__nav--next" aria-label="Scroll right"><i class="fas fa-chevron-right"></i></button>
+
+    <div class="mh-rail__track">
+      {% for movie in featured_movies reversed %}
+        <div class="mh-rail__item">
+          <div data-mh-skeleton>
+            <div class="mh-skeleton mh-skeleton--poster"></div>
+            <div class="mh-skeleton mh-skeleton--line"></div>
+          </div>
+          <div class="mh-content">
+            <a class="mh-card" href="{% url 'movie_detail' movie.id %}" data-mh-transition
+               aria-label="{{ movie.title }}">
+              <span class="mh-card__play"><i class="fas fa-play" aria-hidden="true"></i></span>
+              <div class="mh-card__media">
+                {% if movie.poster %}
+                  <img src="{{ movie.poster }}" alt="{{ movie.title }} poster" loading="lazy"
+                       onerror="this.style.display='none';this.nextElementSibling.style.display='grid';">
+                  <div class="mh-card__fallback" style="display:none"><i class="fas fa-film"></i></div>
+                {% else %}
+                  <div class="mh-card__fallback"><i class="fas fa-film"></i></div>
+                {% endif %}
+              </div>
+              <div class="mh-card__overlay">
+                <h3 class="mh-card__title">{{ movie.title }}</h3>
+                <div class="mh-meta">
+                  <span class="mh-chip mh-chip--imdb"><i class="fas fa-star"></i> {{ movie.rating|default:"8.0" }}</span>
+                  <span class="mh-chip">{{ movie.genre|default:"Featured" }}</span>
+                </div>
+              </div>
+            </a>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- ══════════════ EMPTY STATE ══════════════ -->
   {% if not featured_movies and not latest_movies %}
-    <div class="text-center py-5 my-5">
-      <i class="bi bi-camera-reels" style="font-size: 6rem; color: var(--text-muted); opacity: 0.4;"></i>
+    <div class="text-center py-5 my-5 mh-reveal">
+      <i class="fas fa-clapperboard" style="font-size:5rem;color:var(--text-dim);opacity:.45" aria-hidden="true"></i>
       <h3 class="mt-4 fw-bold">No movies yet</h3>
       <p class="text-muted mb-4">
-        Movies will appear here as soon as they're uploaded to our Telegram channels.
+        Titles appear here as soon as they're uploaded to our Telegram channels.
       </p>
       {% if user.is_staff %}
         <a href="{% url 'upload_movie' %}" class="btn btn-primary">
-          <i class="bi bi-cloud-upload"></i> Upload your first movie
+          <i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Upload your first movie
         </a>
       {% else %}
         <a href="{% url 'video_list' %}" class="btn btn-outline-primary">
-          <i class="bi bi-grid"></i> Browse library
+          <i class="fas fa-grip" aria-hidden="true"></i> Browse library
         </a>
       {% endif %}
     </div>
   {% endif %}
 
-  <!-- ============= VERIFICATION ALERT ============= -->
-  {% if user.is_authenticated and not is_verified %}
-    <div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-2 rounded-4"
-         role="alert">
-      <div>
-        <i class="bi bi-exclamation-triangle-fill me-2"></i>
-        Verify your Telegram account to unlock all movies and features.
-      </div>
-      <a href="{% url 'verify_telegram' %}" class="btn btn-sm btn-primary">
-        <i class="bi bi-telegram"></i> Verify Now
-      </a>
-    </div>
-  {% endif %}
-
 </div>
 
-<style>
-  .hover-card {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* ── Hero billboard cross-fade ─────────────────────────────────────── */
+(function () {
+  "use strict";
+  var slides = document.querySelectorAll("[data-hero-slide]");
+  if (slides.length < 2) return;
+  var panels = document.querySelectorAll("[data-hero-panel]");
+  var dots   = document.querySelectorAll("[data-hero-dot]");
+  var i = 0, timer = null;
+  var DURATION = 7000;
+
+  function go(n) {
+    i = (n + slides.length) % slides.length;
+    slides.forEach(function (s, k) {
+      s.classList.toggle("is-active", k === i);
+      s.setAttribute("aria-hidden", k === i ? "false" : "true");
+    });
+    panels.forEach(function (p, k) {
+      if (k === i) { p.hidden = false; p.style.animation = "none"; void p.offsetHeight; p.style.animation = ""; }
+      else p.hidden = true;
+    });
+    dots.forEach(function (d, k) { d.classList.toggle("is-active", k === i); });
   }
-  .hover-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
-  }
-  .card-img-top {
-    border-top-left-radius: 1rem;
-    border-top-right-radius: 1rem;
-  }
-</style>
+  function start() { stop(); timer = setInterval(function () { go(i + 1); }, DURATION); }
+  function stop()  { if (timer) clearInterval(timer); }
+
+  dots.forEach(function (d) {
+    d.addEventListener("click", function () { go(+d.dataset.heroDot); start(); });
+  });
+  var hero = document.getElementById("mhHero");
+  hero.addEventListener("mouseenter", stop);
+  hero.addEventListener("mouseleave", start);
+  document.addEventListener("visibilitychange", function () { document.hidden ? stop() : start(); });
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) start();
+})();
+</script>
 {% endblock %}
