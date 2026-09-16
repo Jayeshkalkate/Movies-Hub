@@ -11,11 +11,13 @@ from .models import (
     MembershipVerification,
     TelegramChannel,
     TelegramMovie,
+    TMDBMovie,
     CinematicUniverse,
     UniverseMembership,
 )
 
 admin.site.register(CustomUser, UserAdmin)
+
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
@@ -106,6 +108,50 @@ class TelegramChannelAdmin(admin.ModelAdmin):
     )
 
 
+# =====================================================
+# TMDB MOVIE (has trailer metadata now)
+# =====================================================
+
+@admin.register(TMDBMovie)
+class TMDBMovieAdmin(admin.ModelAdmin):
+    list_display = (
+        "title",
+        "tmdb_id",
+        "release_date",
+        "vote_average",
+        "has_trailer",
+        "last_updated",
+    )
+
+    list_filter = (
+        "release_date",
+        "original_language",
+    )
+
+    search_fields = (
+        "title",
+        "original_title",
+        "tmdb_id",
+    )
+
+    ordering = (
+        "-last_updated",
+    )
+
+    readonly_fields = (
+        "last_updated",
+        "title_normalized",
+    )
+
+    @admin.display(boolean=True, description="Trailer")
+    def has_trailer(self, obj):
+        return bool(obj.trailer_key)
+
+
+# =====================================================
+# TELEGRAM MOVIE
+# =====================================================
+
 @admin.register(TelegramMovie)
 class TelegramMovieAdmin(admin.ModelAdmin):
     list_display = (
@@ -116,6 +162,8 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "status",
         "language",
         "has_tmdb",          # Custom boolean indicator
+        "has_trailer",       # NEW: shows whether the trailer button will work
+        "has_download",      # NEW: shows whether the download button will work
         "slug",
         "content_type",
         "category",
@@ -142,6 +190,7 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "title",
         "description",
         "tags",
+        "trailer_url",
     )
 
     prepopulated_fields = {
@@ -169,33 +218,131 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "is_featured",
     )
 
+    # Organise the change form so the "trailer" and "download" fields
+    # sit clearly apart from the rest of the metadata.
+    fieldsets = (
+        ("Identity", {
+            "fields": (
+                "title", "slug", "content_type", "category", "channel",
+            )
+        }),
+        ("Presentation", {
+            "fields": (
+                "poster", "banner", "overview", "description",
+                "trailer_url",
+            )
+        }),
+        ("Metadata", {
+            "fields": (
+                "year", "release_date", "quality", "language",
+                "duration", "rating", "season", "episode",
+                "tags", "genres", "status", "is_featured",
+            )
+        }),
+        ("Telegram source", {
+            "fields": (
+                "telegram_message_id", "telegram_message_link",
+                "telegram_file_id", "file_size", "file_size_bytes",
+            )
+        }),
+        ("TMDB", {
+            "classes": ("collapse",),
+            "fields": ("tmdb_id",),
+        }),
+        ("Stats", {
+            "classes": ("collapse",),
+            "fields": ("views", "downloads", "created_at", "updated_at"),
+        }),
+    )
+
     def has_tmdb(self, obj):
         return bool(obj.tmdb_id)
     has_tmdb.boolean = True
     has_tmdb.short_description = "Has TMDB ID"
 
+    @admin.display(boolean=True, description="Trailer")
+    def has_trailer(self, obj):
+        """
+        True when the movie's own trailer_url is set, OR when its linked
+        TMDB record carries a trailer_key. The 'Watch Trailer' button
+        will therefore resolve to something playable.
+        """
+        if obj.trailer_url:
+            return True
+        if obj.tmdb_id:
+            return TMDBMovie.objects.filter(
+                tmdb_id=obj.tmdb_id
+            ).exclude(trailer_key="").exists()
+        return False
+
+    @admin.display(boolean=True, description="Download")
+    def has_download(self, obj):
+        """
+        True when either the Telegram post link exists, or the movie has
+        a bot file_id small enough to relay through the website.
+        Mirrors the `download_available` flag used by movie_detail.html.
+        """
+        if obj.telegram_message_link:
+            return True
+        return bool(obj.telegram_file_id and obj.can_download_from_website)
+
+
+# =====================================================
+# CINEMATIC UNIVERSES (Multiverse)
+# =====================================================
+
 class UniverseMembershipInline(admin.TabularInline):
     model = UniverseMembership
     extra = 0
-    fields = ("watch_order", "title", "year", "character_name", "movie", "notes")
+    fields = (
+        "watch_order",
+        "title",
+        "year",
+        "character_name",
+        "movie",
+        "notes",
+    )
     autocomplete_fields = ["movie"]
     ordering = ("watch_order",)
 
 
 @admin.register(CinematicUniverse)
 class CinematicUniverseAdmin(admin.ModelAdmin):
-    list_display = ("name", "studio", "member_count", "is_featured", "created_at")
+    list_display = (
+        "name",
+        "studio",
+        "member_count",
+        "has_backdrop",     # NEW: quick sanity check for the hero banner
+        "is_featured",
+        "created_at",
+    )
     list_filter = ("is_featured", "studio")
     search_fields = ("name", "studio")
     prepopulated_fields = {"slug": ("name",)}
     list_editable = ("is_featured",)
     inlines = [UniverseMembershipInline]
 
+    @admin.display(boolean=True, description="Banner")
+    def has_backdrop(self, obj):
+        return bool(obj.backdrop_url)
+
 
 @admin.register(UniverseMembership)
 class UniverseMembershipAdmin(admin.ModelAdmin):
-    list_display = ("universe", "watch_order", "title", "year", "character_name", "movie")
+    list_display = (
+        "universe",
+        "watch_order",
+        "title",
+        "year",
+        "character_name",
+        "movie",
+        "is_available",     # NEW: at-a-glance linked/unlinked status
+    )
     list_filter = ("universe",)
     search_fields = ("title", "character_name", "universe__name")
     autocomplete_fields = ["movie", "universe"]
     ordering = ("universe", "watch_order")
+
+    @admin.display(boolean=True, description="Linked")
+    def is_available(self, obj):
+        return obj.movie_id is not None

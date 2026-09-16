@@ -250,6 +250,22 @@ class TMDBMovie(models.Model):
         blank=True
     )
 
+    # -------------------------------------------------
+    # Trailer metadata (new)
+    # -------------------------------------------------
+    trailer_key = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+        help_text="YouTube video key (e.g. 'dQw4w9WgXcQ').",
+    )
+    trailer_site = models.CharField(
+        max_length=30,
+        blank=True,
+        default="YouTube",
+        help_text="Hosting site for the trailer (YouTube, Vimeo, …).",
+    )
+
     def __str__(self):
         return self.title
 
@@ -266,6 +282,25 @@ class TMDBMovie(models.Model):
                 self.title_normalized
             ).strip()
         super().save(*args, **kwargs)
+
+    # -------------------------------------------------
+    # Trailer URL helper (new)
+    # -------------------------------------------------
+    @property
+    def trailer_url(self) -> str:
+        """
+        Build a canonical watch URL for the trailer from `trailer_key`
+        and `trailer_site`. Returns '' if no key is stored.
+        """
+        if not self.trailer_key:
+            return ""
+        site = (self.trailer_site or "YouTube").lower()
+        if site == "youtube":
+            return f"https://www.youtube.com/watch?v={self.trailer_key}"
+        if site == "vimeo":
+            return f"https://vimeo.com/{self.trailer_key}"
+        # Unknown site — return the bare key so templates can decide
+        return self.trailer_key
 
     class Meta:
         indexes = [
@@ -454,6 +489,19 @@ class TelegramMovie(models.Model):
         default="",
         help_text="Comma-separated genres (e.g., Action, Sci-Fi)",
     )
+
+    # -------------------------------------------------
+    # Trailer (new)
+    # -------------------------------------------------
+    trailer_url = models.URLField(
+        blank=True,
+        null=True,
+        help_text=(
+            "Direct trailer link (YouTube/TMDB). "
+            "Separate from the Telegram movie file — used only by the "
+            "'Watch Trailer' button on the movie detail page."
+        ),
+    )
     
     class Meta:
         ordering = ["-created_at", "-id"]   # <-- better ordering
@@ -504,6 +552,22 @@ class TelegramMovie(models.Model):
         if self.file_size_bytes is None:
             return False
         return self.file_size_bytes <= (2 * 1024 * 1024 * 1024)
+
+    # -------------------------------------------------
+    # Convenience: resolved trailer (own field first,
+    # then TMDB lookup is done in the view, not here)
+    # -------------------------------------------------
+    @property
+    def has_trailer(self) -> bool:
+        return bool(self.trailer_url)
+
+    @property
+    def has_download(self) -> bool:
+        """True if any download path is available."""
+        return bool(
+            self.telegram_message_link
+            or (self.can_download_from_website and self.telegram_file_id)
+        )
 
 
 # =====================================================
@@ -654,3 +718,5 @@ class UniverseMembership(models.Model):
 
     def __str__(self):
         return f"{self.universe.name} #{self.watch_order}: {self.title}"
+    
+    

@@ -6,10 +6,11 @@ Organised by function:
     1. Static pages  (home / about / contact)
     2. Authentication & profile
     3. Movie browsing (library, detail, category, search)
-    4. Playback & downloads
+    4. Playback & downloads  (trailer / download / website-download)
     5. Watchlist
     6. Telegram (verification, webhook, join-channel)
     7. Admin (staff-only dashboard and CRUD)
+    8. Multiverse (cinematic universes)
 
 The project-level URLconf (movieshub/urls.py) includes these under
 the site root, and provides /accounts/ login/logout/password-reset.
@@ -60,14 +61,22 @@ urlpatterns = [
     # ============================================================
     # 4. PLAYBACK & DOWNLOADS
     # ============================================================
+    # 'Watch Trailer' button target — strictly plays the trailer.
     path("watch/<int:movie_id>/",
          views.watch_movie,
          name="watch_movie"),
 
+    # Alias route for clarity in templates: {% url 'watch_trailer' movie.id %}
+    path("trailer/<int:movie_id>/",
+         views.watch_movie,
+         name="watch_trailer"),
+
+    # 'Download Movie' button target — pulls the Telegram-shared content.
     path("download/<int:movie_id>/",
          views.download_movie,
          name="download_movie"),
 
+    # Inline stream from Telegram servers (≤ 2 GB), used by download_movie.
     path("website-download/<int:movie_id>/",
          views.website_download,
          name="website_download"),
@@ -132,10 +141,15 @@ urlpatterns = [
     path("categories/add/",
          views.add_category,
          name="add_category"),
-        path("multiverse/",
+
+    # ============================================================
+    # 8. MULTIVERSE (cinematic universes)
+    # ============================================================
+    path("multiverse/",
          views.multiverse_list,
          name="multiverse_list"),
-     path("multiverse/<slug:slug>/",
+
+    path("multiverse/<slug:slug>/",
          views.multiverse_detail,
          name="multiverse_detail"),
 ]

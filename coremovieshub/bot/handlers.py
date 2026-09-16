@@ -30,6 +30,7 @@ from coremovieshub.models import (
     TelegramMovie,
 )
 from coremovieshub.telegram_utils import check_telegram_membership
+from coremovieshub.services.universe_linker import auto_link_movie
 
 # Import the metadata manager (assumed to be at metadata.manager)
 # If not available, fallback to a dummy manager.
@@ -100,6 +101,26 @@ TITLE, CATEGORY_STATE, YEAR, QUALITY, UPLOAD = UPLOAD_STATES
 def user_has_admin_access(user_id: int) -> bool:
     """Check if the user is in the admin list."""
     return user_id in ADMIN_IDS
+
+
+def _extract_trailer_url(metadata: dict) -> str:
+    """
+    Pull a trailer URL out of the metadata dict produced by the
+    metadata manager. Supports the common key variants that TMDB-based
+    managers return.
+    """
+    if not metadata:
+        return ""
+    # Direct URL first
+    for key in ("trailer_url", "trailer", "youtube_url"):
+        value = metadata.get(key)
+        if value:
+            return str(value).strip()
+    # Otherwise build one from a YouTube key
+    key = metadata.get("trailer_key") or metadata.get("youtube_key")
+    if key:
+        return f"https://www.youtube.com/watch?v={key}"
+    return ""
 
 
 # ------------------- Database Helpers (async) -------------------
@@ -189,7 +210,8 @@ async def verify_membership(telegram_id: int, verification_code: str = None) -> 
     except Exception as e:
         logger.exception("Membership verification failed for user %s", telegram_id)
         return "error"
-    
+
+
 # ------------------- /start Command -------------------
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -382,8 +404,18 @@ async def video_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
         chat_id_str = chat_id_str[4:]
     message_link = f"https://t.me/c/{chat_id_str}/{sent.message_id}"
 
+    # File size (best-effort — Telegram gives us an integer of bytes)
+    file_size_bytes = getattr(video, "file_size", None)
+    if file_size_bytes:
+        if file_size_bytes >= 1024 ** 3:
+            file_size_str = f"{round(file_size_bytes / (1024 ** 3), 2)} GB"
+        else:
+            file_size_str = f"{round(file_size_bytes / (1024 ** 2), 2)} MB"
+    else:
+        file_size_str = ""
+
     # Save to database
-    await save_movie_record(
+    movie = await save_movie_record(
         title=context.user_data["title"],
         category=category,
         channel=channel,
@@ -395,7 +427,18 @@ async def video_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
         description=caption,
         language=", ".join(extract_languages(caption)) if extract_languages(caption) else "",
         season=extract_season(caption),
+        file_size=file_size_str,
+        file_size_bytes=file_size_bytes,
+        # `trailer_url` is intentionally left unset here — the admin can
+        # fill it in later via the web CMS / Django admin, or the metadata
+        # manager will populate it on channel-post ingestion.
     )
+
+    # Auto-link into the correct multiverse the same way channel posts do.
+    try:
+        auto_link_movie(movie)
+    except Exception:
+        logger.exception("auto_link_movie failed for bot upload %s", movie.pk)
 
     await update.message.reply_text(
         f"✅ Movie uploaded successfully!\n\n🎬 {context.user_data['title']}"
@@ -450,22 +493,6 @@ async def search_movies(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ------------------- Channel Post Handler -------------------
-# ------------------- Channel Post Handler -------------------
-
-import logging
-from typing import Optional
-
-from asgiref.sync import sync_to_async
-from django.utils import timezone
-from telegram import Update
-from telegram.ext import ContextTypes
-
-from coremovieshub.models import TelegramChannel, TelegramMovie
-from coremovieshub.services.universe_linker import auto_link_movie
-from metadata.manager import get_manager
-
-logger = logging.getLogger(__name__)
-
 
 @sync_to_async
 def save_movie_from_metadata(
@@ -476,6 +503,11 @@ def save_movie_from_metadata(
 ) -> Optional[TelegramMovie]:
     """
     Save or update a TelegramMovie record using enriched metadata from the manager.
+
+    This is where every channel post gets converted into a full
+    TelegramMovie row. It also stores the trailer URL when the metadata
+    manager provides one, so the movie's "Watch Trailer" button has
+    something to point at on the detail page.
     """
     # Build message link
     chat_id = str(channel.chat_id)
@@ -495,6 +527,10 @@ def save_movie_from_metadata(
     release_date_str = metadata.get("release_date")
     tmdb_id = metadata.get("external_id") or metadata.get("tmdb_id")
     runtime = metadata.get("runtime")
+    genres = metadata.get("genres")
+
+    # Trailer — direct URL or YouTube key, per what the manager returned.
+    trailer_url = _extract_trailer_url(metadata)
 
     # Type conversions
     try:
@@ -539,6 +575,14 @@ def save_movie_from_metadata(
 
     language = ", ".join(sorted(set(languages))) if languages else ""
 
+    # Genres: metadata may give a list, a dict, or a string.
+    if isinstance(genres, list):
+        genres_str = ", ".join(str(g) for g in genres)
+    elif isinstance(genres, dict):
+        genres_str = ", ".join(str(v) for v in genres.values())
+    else:
+        genres_str = str(genres or "")
+
     defaults = {
         "title": title,
         "content_type": "movie",
@@ -555,8 +599,14 @@ def save_movie_from_metadata(
         "rating": rating,
         "tmdb_id": tmdb_id,
         "file_size": file_size,
+        "file_size_bytes": file_size_bytes,
         "duration": duration,
         "language": language,
+        "genres": genres_str,
+        # NEW: persisted trailer URL — only written if the manager
+        # actually returned one, so an existing manual value is never
+        # clobbered with an empty string.
+        **({"trailer_url": trailer_url} if trailer_url else {}),
     }
 
     movie, created = TelegramMovie.objects.get_or_create(
@@ -618,7 +668,7 @@ async def handle_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE
         logger.error("Metadata manager not available.")
         raise RuntimeError("Metadata manager is not available")
 
-    # ✅ FIX: await the async method
+    # Await the async method on the metadata manager.
     metadata = await manager.process_caption(
         caption=caption,
         filename=filename,

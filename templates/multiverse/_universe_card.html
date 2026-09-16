@@ -1,36 +1,81 @@
 {% load static %}
 
-<a href="{% url 'multiverse_detail' universe.slug %}"
-   class="universe-card universe-card{% if featured %}--featured{% endif %} d-block text-decoration-none">
+{% with u=card.universe %}
+<a href="{% url 'multiverse_detail' u.slug %}"
+   class="universe-card{% if featured %} universe-card--featured{% endif %}"
+   aria-label="{{ u.name }} — {{ card.available }} of {{ card.total }} titles available">
 
-  {% if universe.backdrop_url %}
+  {# ---- Backdrop image: hero image if available, else themed gradient ---- #}
+  {% if card.hero_image %}
     <div class="universe-card__bg"
-         style="background-image: url('{{ universe.backdrop_url }}');"></div>
+         style="background-image: url('{{ card.hero_image }}');"></div>
   {% else %}
     <div class="universe-card__bg"
-         style="background: linear-gradient(135deg, {{ universe.accent_color }}, #0a0a0a);"></div>
+         style="background: linear-gradient(135deg, {{ u.accent_color|default:'#e50914' }}, #0a0a0f);"></div>
   {% endif %}
 
+  {# ---- Accent stripe using the universe's own colour ---- #}
+  <div class="universe-card__stripe"
+       style="background: {{ u.accent_color|default:'#e50914' }};"></div>
+
+  {# ---- Dark scrim so text is legible on any backdrop ---- #}
+  <div class="universe-card__scrim"></div>
+
+  {# ---- Card body ---- #}
   <div class="universe-card__content">
-    {% if universe.logo_url %}
-      <img src="{{ universe.logo_url }}"
-           alt="{{ universe.name }}"
-           style="max-height: 48px; max-width: 160px; object-fit: contain; align-self: flex-start; margin-bottom: 0.75rem;"
+
+    {# Optional logo image (small, top-left) #}
+    {% if u.logo_url %}
+      <img src="{{ u.logo_url }}"
+           alt="{{ u.name }}"
+           class="mb-2"
+           style="max-height: 48px; max-width: 160px; object-fit: contain; align-self: flex-start;"
            loading="lazy"
            onerror="this.style.display='none';">
     {% endif %}
 
-    <div class="universe-card__name">{{ universe.name }}</div>
+    {# Name #}
+    <div class="universe-card__name">{{ u.name }}</div>
 
-    {% if universe.studio %}
+    {# Studio #}
+    {% if u.studio %}
       <div class="universe-card__studio">
-        <i class="bi bi-buildings"></i> {{ universe.studio }}
+        <i class="bi bi-buildings"></i> {{ u.studio }}
       </div>
     {% endif %}
 
-    <span class="universe-card__count">
-      <i class="bi bi-collection-play"></i>
-      {{ universe.member_count }} title{{ universe.member_count|pluralize }}
-    </span>
+    {# Short description — hidden on mobile via CSS, clamped elsewhere #}
+    {% if u.description %}
+      <div class="universe-card__desc">{{ u.description }}</div>
+    {% endif %}
+
+    {# Meta row: availability badge + explore CTA #}
+    <div class="universe-card__meta">
+
+      {% if card.total %}
+        <span class="universe-card__badge
+                     {% if card.available == card.total %}universe-card__badge--live{% endif %}
+                     {% if card.available == 0 %}universe-card__badge--empty{% endif %}">
+          <i class="bi bi-collection-play"></i>
+          {% if card.available == card.total %}
+            {{ card.total }} title{{ card.total|pluralize }} available
+          {% elif card.available == 0 %}
+            Coming soon
+          {% else %}
+            {{ card.available }} / {{ card.total }} available
+          {% endif %}
+        </span>
+      {% else %}
+        <span class="universe-card__badge universe-card__badge--empty">
+          <i class="bi bi-hourglass-split"></i> Coming soon
+        </span>
+      {% endif %}
+
+      <span class="universe-card__cta">
+        Explore <i class="bi bi-arrow-right"></i>
+      </span>
+    </div>
+
   </div>
 </a>
+{% endwith %}

@@ -12,6 +12,8 @@ Sections:
     7. Verification flow
     8. Admin (staff-only) views
     9. Static pages (home / about / contact)
+   10. Utilities
+   11. Multiverse (cinematic universes)
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import timedelta
-from .models import CinematicUniverse, UniverseMembership
+
 import requests
 from asgiref.sync import async_to_sync
 from django.conf import settings
@@ -30,7 +32,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import OperationalError
-from django.db.models import F, Q
+from django.db.models import F, Q, Prefetch
 from django.http import (
     HttpResponseRedirect,
     JsonResponse,
@@ -52,10 +54,12 @@ from .forms import (
 )
 from .models import (
     Category,
+    CinematicUniverse,
     MembershipVerification,
     TelegramChannel,
     TelegramMovie,
     TMDBMovie,
+    UniverseMembership,
     WatchList,
 )
 from .services.gemini_search import (
@@ -136,47 +140,118 @@ def telegram_webhook(request):
 # 3. PLAYBACK / DOWNLOAD
 # ============================================================
 
+def _resolve_trailer_url(movie: TelegramMovie) -> str:
+    """
+    Return the best available trailer URL for a movie.
+
+    Priority:
+      1. `movie.trailer_url` — the movie's own stored trailer.
+      2. The linked TMDB record's `trailer_url` property (built from
+         `trailer_key` + `trailer_site`).
+
+    Returns '' if nothing is available.
+    """
+    if movie.trailer_url:
+        return movie.trailer_url
+
+    if movie.tmdb_id:
+        tmdb = (
+            TMDBMovie.objects
+            .filter(tmdb_id=movie.tmdb_id)
+            .only("trailer_key", "trailer_site")
+            .first()
+        )
+        if tmdb:
+            return tmdb.trailer_url or ""
+
+    return ""
+
+
 @login_required
 def watch_movie(request, movie_id):
-    """Open the movie's Telegram post in a new tab."""
+    """
+    'Watch Trailer' button handler.
+
+    Strictly plays the *trailer* for the selected movie. It NEVER opens
+    or streams the full movie — that's `download_movie`'s job.
+    """
     movie = get_object_or_404(TelegramMovie, id=movie_id)
 
-    if not movie.telegram_message_link:
-        messages.error(request, "Telegram link is not available for this title.")
+    trailer_url = _resolve_trailer_url(movie)
+
+    if not trailer_url:
+        messages.error(
+            request,
+            "Trailer is not available for this title yet.",
+        )
         return redirect("movie_detail", movie_id=movie.id)
 
-    return HttpResponseRedirect(movie.telegram_message_link)
+    return HttpResponseRedirect(trailer_url)
 
 
 @login_required
 def download_movie(request, movie_id):
-    """Open the movie's Telegram post for download."""
+    """
+    'Download Movie' button handler.
+
+    Routes the user straight to the movie content that lives in our
+    Telegram group, without ever asking them to open Telegram and search
+    for it manually.
+
+    Priority:
+      1. Stream the real Telegram file through our server, when a bot
+         `file_id` exists and the file is <= 2 GB.
+      2. Otherwise hand off directly to the movie's Telegram message
+         link — that link opens the *specific post*, not the group
+         search page, so no browsing is required.
+    """
     movie = get_object_or_404(TelegramMovie, id=movie_id)
 
-    if not movie.telegram_message_link:
-        messages.error(request, "Telegram link is not available for this title.")
-        return redirect("movie_detail", movie_id=movie.id)
+    # 1. Inline streaming, when we can (real Bot API file_id + small file)
+    if movie.can_download_from_website and movie.telegram_file_id:
+        return redirect("website_download", movie_id=movie.id)
 
-    return HttpResponseRedirect(movie.telegram_message_link)
+    # 2. Deep-link straight to the specific Telegram post
+    if movie.telegram_message_link:
+        # Count the download intent (best-effort)
+        TelegramMovie.objects.filter(id=movie.id).update(
+            downloads=F("downloads") + 1
+        )
+        return HttpResponseRedirect(movie.telegram_message_link)
+
+    messages.error(
+        request,
+        "Download source is not available for this title yet.",
+    )
+    return redirect("movie_detail", movie_id=movie.id)
 
 
 @login_required
 def website_download(request, movie_id):
     """
     Stream a file ≤ 2 GB from Telegram's servers through our server.
-    Files > 2 GB are redirected to the Telegram post instead.
+
+    Falls back gracefully:
+      * no bot `file_id` (e.g. a backfilled title) → Telegram post
+      * file > 2 GB                                → Telegram post
     """
     movie = get_object_or_404(TelegramMovie, id=movie_id)
 
+    # No bot file_id — backfilled or legacy movie. Use the post link.
+    if not movie.telegram_file_id:
+        if movie.telegram_message_link:
+            return HttpResponseRedirect(movie.telegram_message_link)
+        messages.error(request, "Download file is not available.")
+        return redirect("movie_detail", movie_id=movie.id)
+
+    # File too large to relay through the app. Use the post link.
     if not movie.can_download_from_website:
+        if movie.telegram_message_link:
+            return HttpResponseRedirect(movie.telegram_message_link)
         messages.warning(
             request,
             "This file is larger than 2 GB and can only be downloaded via Telegram.",
         )
-        return redirect("download_movie", movie_id=movie.id)
-
-    if not movie.telegram_file_id:
-        messages.error(request, "Download file is not available.")
         return redirect("movie_detail", movie_id=movie.id)
 
     try:
@@ -227,7 +302,19 @@ def website_download(request, movie_id):
 
 @login_required
 def movie_detail(request, movie_id):
-    """Movie detail page with recommendations."""
+    """
+    Movie detail page.
+
+    Layout flow is defined in the template, but this view supplies
+    everything the two main buttons need:
+
+        * `trailer_url`       — used by 'Watch Trailer'
+        * `download_available` — used by 'Download Movie'
+
+    It also passes the movie's universe memberships so the template
+    can render "Part of <Universe>" badges that link back to the
+    multiverse pages.
+    """
     movie = get_object_or_404(
         TelegramMovie.objects.select_related("category", "channel"),
         id=movie_id,
@@ -248,18 +335,26 @@ def movie_detail(request, movie_id):
         logger.warning("Recommendations failed for movie %s: %s", movie.id, exc)
         recommendations = []
 
-    # Trailer link is best-effort too, and comes from the movie's own
-    # TMDB record (trailer_key), never from Telegram content.
-    trailer_url = ""
-    if movie.tmdb_id:
-        tmdb_movie = (
-            TMDBMovie.objects
-            .filter(tmdb_id=movie.tmdb_id)
-            .only("trailer_key")
-            .first()
+    # Trailer — movie's own field wins, TMDB is fallback.
+    trailer_url = _resolve_trailer_url(movie)
+
+    # Download is available if either the Telegram post link exists
+    # or we have a bot file_id we can stream.
+    download_available = bool(
+        movie.telegram_message_link
+        or (movie.telegram_file_id and movie.can_download_from_website)
+    )
+
+    # Which cinematic universe(s) is this movie part of? Used to show
+    # "Part of <Universe>" chips that link back to the multiverse page.
+    try:
+        universes = list(
+            CinematicUniverse.objects
+            .filter(memberships__movie=movie)
+            .distinct()
         )
-        if tmdb_movie:
-            trailer_url = tmdb_movie.trailer_url
+    except Exception:  # noqa: BLE001
+        universes = []
 
     return render(
         request,
@@ -269,6 +364,8 @@ def movie_detail(request, movie_id):
             "is_verified": verification.membership_status,
             "recommendations": recommendations,
             "trailer_url": trailer_url,
+            "download_available": download_available,
+            "universes": universes,
         },
     )
 
@@ -572,7 +669,7 @@ def verify_telegram(request):
 
     # Only generate a fresh code when one doesn't exist yet
     if not verification.verification_code:
-        code = generate_verification_code(request.user)
+        generate_verification_code(request.user)
         # Re-read — generate_verification_code saves it
         verification.refresh_from_db(fields=["verification_code"])
         code = verification.verification_code
@@ -681,6 +778,7 @@ def admin_dashboard(request):
         "total_movies": TelegramMovie.objects.count(),
         "total_categories": Category.objects.count(),
         "total_channels": TelegramChannel.objects.count(),
+        "total_universes": CinematicUniverse.objects.count(),
         "verified_users": MembershipVerification.objects.filter(
             membership_status=True
         ).count(),
@@ -737,7 +835,13 @@ def edit_movie(request, movie_id):
             request.POST, request.FILES, instance=movie
         )
         if form.is_valid():
-            form.save()
+            saved = form.save()
+            # Title/year may have changed → try to re-link it into the
+            # correct multiverse. Safe to call any time.
+            try:
+                auto_link_movie(saved)
+            except Exception:
+                logger.exception("auto_link_movie failed on edit for %s", saved.pk)
             messages.success(request, "Movie updated successfully.")
             return redirect("movie_management")
     else:
@@ -829,7 +933,10 @@ def upload_movie(request):
 
             # Same auto-distribution the bot uses: no manual multiverse
             # linking step needed for titles already in the registry.
-            auto_link_movie(movie)
+            try:
+                auto_link_movie(movie)
+            except Exception:
+                logger.exception("auto_link_movie failed for upload %s", movie.pk)
 
             messages.success(
                 request, f"Movie '{movie.title}' uploaded successfully!"
@@ -876,6 +983,7 @@ def home(request):
     latest_movies: list = []
     featured_movies: list = []
     categories: list = []
+    featured_universes: list = []
     is_verified = False
 
     try:
@@ -890,6 +998,11 @@ def home(request):
             .filter(is_featured=True)[:8]
         )
         categories = list(Category.objects.all().order_by("name"))
+        featured_universes = list(
+            CinematicUniverse.objects
+            .filter(is_featured=True)
+            .order_by("name")[:6]
+        )
 
         if request.user.is_authenticated:
             verification, _ = MembershipVerification.objects.get_or_create(
@@ -908,6 +1021,7 @@ def home(request):
             "latest_movies": latest_movies,
             "featured_movies": featured_movies,
             "categories": categories,
+            "featured_universes": featured_universes,
             "is_verified": is_verified,
         },
     )
@@ -986,31 +1100,67 @@ def verification_expired(verification: MembershipVerification) -> bool:
 
 
 # ============================================================
-# MULTIVERSE
+# 11. MULTIVERSE
 # ============================================================
 
 @login_required
 def multiverse_list(request):
     """
-    Grid of every cinematic universe. Featured universes are highlighted
-    at the top; the rest are sorted alphabetically.
+    Grid of every cinematic universe.
+
+    Uses prefetch_related for both memberships *and* each membership's
+    linked movie so the template can render mini-posters, watch counts
+    and "available / total" badges without N+1 queries. Featured
+    universes float to the top; the rest are alphabetical.
+
+    Universes with no backdrop are given a fallback image from the
+    first linked movie so the grid never renders empty cards.
     """
-    universes = (
+    universes = list(
         CinematicUniverse.objects
-        .all()
-        .prefetch_related("memberships")
+        .prefetch_related(
+            Prefetch(
+                "memberships",
+                queryset=UniverseMembership.objects
+                .select_related("movie")
+                .order_by("watch_order", "year", "title"),
+            ),
+        )
+        .order_by("name")
     )
 
-    featured = [u for u in universes if u.is_featured]
-    others   = [u for u in universes if not u.is_featured]
+    # Compute a per-universe hero image (backdrop → banner → poster)
+    # so the template doesn't need to duplicate the fallback logic.
+    universe_cards = []
+    for u in universes:
+        memberships = list(u.memberships.all())
+        available = sum(1 for m in memberships if m.movie_id)
+        total = len(memberships)
+
+        hero = u.backdrop_url or ""
+        if not hero:
+            for m in memberships:
+                if m.movie and (m.movie.banner or m.movie.poster):
+                    hero = m.movie.banner or m.movie.poster
+                    break
+
+        universe_cards.append({
+            "universe": u,
+            "hero_image": hero,
+            "available": available,
+            "total": total,
+        })
+
+    featured = [c for c in universe_cards if c["universe"].is_featured]
+    others = [c for c in universe_cards if not c["universe"].is_featured]
 
     return render(
         request,
         "multiverse/multiverse_list.html",
         {
-            "featured_universes": featured,
-            "other_universes": others,
-            "total_universes": len(featured) + len(others),
+            "featured_cards": featured,
+            "other_cards": others,
+            "total_universes": len(universe_cards),
         },
     )
 
@@ -1018,18 +1168,44 @@ def multiverse_list(request):
 @login_required
 def multiverse_detail(request, slug):
     """
-    One universe with all titles in canonical watch order.
+    One cinematic universe, with all titles in canonical watch order.
+
+    Memberships include their `movie` FK (and that movie's category
+    and channel) so the template can render inline 'View movie' links,
+    posters and 'coming soon' placeholders for un-uploaded titles.
+
+    A hero banner is drawn from `universe.backdrop_url` first; if that
+    is blank (e.g. the universe is brand-new and no linked movie has
+    artwork yet), we fall back to the first available membership's
+    banner/poster so the page never renders an empty header.
     """
     universe = get_object_or_404(
         CinematicUniverse.objects.prefetch_related(
-            "memberships__movie",
-            "memberships__movie__category",
+            Prefetch(
+                "memberships",
+                queryset=UniverseMembership.objects
+                .select_related("movie", "movie__category", "movie__channel")
+                .order_by("watch_order", "year", "title"),
+            ),
         ),
         slug=slug,
     )
 
     memberships = list(universe.memberships.all())
-    available = sum(1 for m in memberships if m.movie_id)
+    available_count = sum(1 for m in memberships if m.movie_id)
+    total_count = len(memberships)
+
+    # Fallback banner — never render an empty hero.
+    hero_image = universe.backdrop_url or ""
+    if not hero_image:
+        for m in memberships:
+            if m.movie:
+                hero_image = m.movie.banner or m.movie.poster or ""
+                if hero_image:
+                    break
+
+    # Next/last available membership for "continue watching" style nav.
+    next_up = next((m for m in memberships if m.movie_id), None)
 
     return render(
         request,
@@ -1037,7 +1213,9 @@ def multiverse_detail(request, slug):
         {
             "universe": universe,
             "memberships": memberships,
-            "available_count": available,
-            "total_count": len(memberships),
+            "available_count": available_count,
+            "total_count": total_count,
+            "hero_image": hero_image,
+            "next_up": next_up,
         },
     )

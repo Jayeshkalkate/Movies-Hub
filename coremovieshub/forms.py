@@ -64,6 +64,8 @@ class TelegramMovieUploadForm(forms.ModelForm):
             "language",
             "description",
             "poster",
+            "banner",
+            "trailer_url",       # <-- NEW: trailer for the 'Watch Trailer' button
             "duration",
             "rating",
             "season",
@@ -95,6 +97,18 @@ class TelegramMovieUploadForm(forms.ModelForm):
                 attrs={
                     "rows": 3,
                     "class": "form-control",
+                }
+            ),
+            "poster": forms.URLInput(
+                attrs={"class": "form-control"}
+            ),
+            "banner": forms.URLInput(
+                attrs={"class": "form-control"}
+            ),
+            "trailer_url": forms.URLInput(
+                attrs={
+                    "class": "form-control",
+                    "placeholder": "https://www.youtube.com/watch?v=...",
                 }
             ),
             "duration": forms.TextInput(
@@ -175,7 +189,8 @@ class TelegramMovieUploadForm(forms.ModelForm):
                 )
 
         return rating
-    
+
+
 class TelegramMovieEditForm(forms.ModelForm):
 
     class Meta:
@@ -190,6 +205,8 @@ class TelegramMovieEditForm(forms.ModelForm):
             "language",
             "description",
             "poster",
+            "banner",
+            "trailer_url",       # <-- NEW: trailer for the 'Watch Trailer' button
             "duration",
             "rating",
             "season",
@@ -224,6 +241,18 @@ class TelegramMovieEditForm(forms.ModelForm):
                     "class": "form-control"
                 }
             ),
+            "poster": forms.URLInput(
+                attrs={"class": "form-control"}
+            ),
+            "banner": forms.URLInput(
+                attrs={"class": "form-control"}
+            ),
+            "trailer_url": forms.URLInput(
+                attrs={
+                    "class": "form-control",
+                    "placeholder": "https://www.youtube.com/watch?v=...",
+                }
+            ),
             "duration": forms.TextInput(
                 attrs={"class": "form-control"}
             ),
@@ -246,3 +275,22 @@ class TelegramMovieEditForm(forms.ModelForm):
                 attrs={"class": "form-select"}
             ),
         }
+
+    def clean_rating(self):
+        rating = self.cleaned_data.get("rating")
+        if rating is not None and (rating < 0 or rating > 10):
+            raise forms.ValidationError(
+                "IMDb rating must be between 0 and 10."
+            )
+        return rating
+
+    def clean_trailer_url(self):
+        """Allow blank, but if present, must be a valid http(s) URL."""
+        url = self.cleaned_data.get("trailer_url")
+        if url:
+            url = url.strip()
+            if not (url.startswith("http://") or url.startswith("https://")):
+                raise forms.ValidationError(
+                    "Trailer URL must start with http:// or https://"
+                )
+        return url

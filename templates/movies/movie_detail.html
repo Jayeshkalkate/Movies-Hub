@@ -13,363 +13,515 @@
 <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% url 'movie_detail' movie.id %}">
 {% endblock %}
 
+{% block extra_css %}
+<style>
+  /* ---- Hero ---- */
+  .movie-hero {
+    position: relative;
+    min-height: 420px;
+    background: #0a0a0f;
+    overflow: hidden;
+  }
+  .movie-hero__bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    filter: brightness(0.4);
+    z-index: 1;
+  }
+  .movie-hero__bg--blurred {
+    filter: blur(10px) brightness(0.3) scale(1.08);
+  }
+  .movie-hero__scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background:
+      linear-gradient(to top, #0a0a0f 5%, rgba(10,10,15,0.6) 45%, rgba(10,10,15,0.15) 100%);
+    pointer-events: none;
+  }
+  .movie-hero__inner {
+    position: relative;
+    z-index: 3;
+  }
+
+  /* ---- Poster card ---- */
+  .poster-card img {
+    width: 100%;
+    height: auto;
+    display: block;
+    object-fit: cover;
+  }
+
+  /* ---- Primary action buttons ---- */
+  .btn-hero-action {
+    min-width: 210px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    border-radius: 12px;
+  }
+  .btn-hero-action i {
+    font-size: 1.15em;
+  }
+
+  /* ---- Universe chip ---- */
+  .universe-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: #fff;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.22);
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .universe-chip:hover {
+    color: #fff;
+    transform: translateY(-2px);
+    background: rgba(255,255,255,0.18);
+  }
+
+  /* ---- Responsive tweaks ---- */
+  @media (max-width: 767.98px) {
+    .movie-hero { min-height: 340px; }
+    .movie-hero h1.display-4 { font-size: 2rem; }
+    .btn-hero-action { min-width: 0; width: 100%; }
+  }
+
+  /* ---- Genre / meta chips in hero ---- */
+  .hero-chip {
+    display: inline-block;
+    padding: 0.35rem 0.8rem;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    background: rgba(255,255,255,0.1);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.16);
+  }
+  .hero-chip--quality {
+    background: rgba(34,197,94,0.85);
+    border-color: rgba(34,197,94,1);
+  }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="container-fluid px-0">
 
-  <!-- ========== HERO ========== -->
-  <div class="position-relative" style="min-height: 400px; background: #0a0a0f;">
-    <!-- Backdrop image: banner if present, else poster, else gradient -->
-    {% if movie.banner %}
-      <div class="position-absolute top-0 start-0 w-100 h-100"
-           style="background-image: url('{{ movie.banner }}');
-                  background-size: cover;
-                  background-position: center;
-                  filter: brightness(0.4);"></div>
-    {% elif movie.poster %}
-      <div class="position-absolute top-0 start-0 w-100 h-100"
-           style="background-image: url('{{ movie.poster }}');
-                  background-size: cover;
-                  background-position: center;
-                  filter: blur(8px) brightness(0.3) scale(1.05);"></div>
-    {% else %}
-      <div class="position-absolute top-0 start-0 w-100 h-100"
-           style="background: linear-gradient(135deg, #1a1a2e, #16213e);"></div>
-    {% endif %}
+<!-- ============================================================
+     1. MOVIE POSTER / HERO SECTION
+     ============================================================ -->
+<section class="movie-hero">
+  {% if movie.banner %}
+    <div class="movie-hero__bg" style="background-image: url('{{ movie.banner }}');"></div>
+  {% elif movie.poster %}
+    <div class="movie-hero__bg movie-hero__bg--blurred"
+         style="background-image: url('{{ movie.poster }}');"></div>
+  {% else %}
+    <div class="movie-hero__bg"
+         style="background: linear-gradient(135deg, #1a1a2e, #16213e);"></div>
+  {% endif %}
+  <div class="movie-hero__scrim"></div>
 
-    <!-- Hero Content -->
-    <div class="position-relative container py-5" style="z-index: 2;">
-      <div class="row align-items-start g-4">
-        <!-- Small poster -->
-        <div class="col-md-3 col-lg-2 d-none d-md-block">
-          <div class="card border-0 shadow-lg rounded-4 overflow-hidden">
-            {% if movie.poster %}
-              <img src="{{ movie.poster }}" alt="{{ movie.title }}"
-                   class="img-fluid" loading="lazy" decoding="async"
-                   onerror="this.onerror=null; this.src='{% static 'images/no-poster.jpg' %}';">
-            {% else %}
-              <img src="{% static 'images/no-poster.jpg' %}"
-                   alt="No poster" class="img-fluid" loading="lazy" decoding="async">
-            {% endif %}
-          </div>
-        </div>
+  <div class="movie-hero__inner container py-5">
+    <div class="row align-items-start g-4">
 
-        <!-- Text block -->
-        <div class="col-md-9 col-lg-10 text-white">
-          <h1 class="display-4 fw-bold mb-3">{{ movie.title }}</h1>
-
-          <!-- Rating -->
-          {% if movie.rating %}
-            <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-              <div class="d-flex align-items-center">
-                <span class="fw-bold fs-4 me-1">{{ movie.rating|floatformat:1 }}</span>
-                <span class="text-white-50">/10</span>
-                <span class="ms-2 text-warning"><i class="bi bi-star-fill"></i></span>
-              </div>
-            </div>
-          {% endif %}
-
-          <!-- Genre / Category badges -->
-          <div class="d-flex flex-wrap gap-2 mb-3">
-            {% if movie.genres %}
-              {% for g in movie.genres.split %}
-                {% if not forloop.first %}{% endif %}
-              {% endfor %}
-              <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
-                <i class="bi bi-tags"></i> {{ movie.genres }}
-              </span>
-            {% elif movie.category %}
-              <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
-                <i class="bi bi-tag"></i> {{ movie.category.name }}
-              </span>
-            {% endif %}
-            {% if movie.quality %}
-              <span class="badge bg-success px-3 py-2 rounded-pill">
-                <i class="bi bi-film"></i> {{ movie.quality }}
-              </span>
-            {% endif %}
-          </div>
-
-          <!-- Meta line -->
-          <div class="text-white-50 small">
-            {% if movie.year %}
-              <span><i class="bi bi-calendar-event"></i> {{ movie.year }}</span>
-            {% endif %}
-            {% if movie.duration %}
-              <span class="ms-3"><i class="bi bi-clock"></i> {{ movie.duration|format_duration }}</span>
-            {% endif %}
-            {% if movie.language %}
-              <span class="ms-3"><i class="bi bi-translate"></i> {{ movie.language }}</span>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ========== MAIN ========== -->
-  <div class="container mt-4">
-    <div class="row">
-
-      <!-- Left: poster + meta card -->
-      <div class="col-lg-4 mb-4">
-        <div class="card shadow-sm border-0 rounded-4 overflow-hidden sticky-lg-top" style="top: 20px;">
+      <!-- Poster thumbnail (desktop only) -->
+      <div class="col-md-3 col-lg-2 d-none d-md-block">
+        <div class="card border-0 shadow-lg rounded-4 overflow-hidden poster-card">
           {% if movie.poster %}
             <img src="{{ movie.poster }}" alt="{{ movie.title }}"
-                 class="card-img-top img-fluid"
-                 style="object-fit: cover; min-height: 300px;"
                  loading="lazy" decoding="async"
                  onerror="this.onerror=null; this.src='{% static 'images/no-poster.jpg' %}';">
           {% else %}
             <img src="{% static 'images/no-poster.jpg' %}"
-                 alt="No poster available" class="card-img-top img-fluid"
-                 style="object-fit: cover; min-height: 300px;">
+                 alt="No poster" loading="lazy" decoding="async">
           {% endif %}
-
-          <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-              {% if movie.rating %}
-                <div>
-                  <span class="fw-bold text-warning">★ {{ movie.rating|floatformat:1 }}</span>
-                  <span class="text-muted">/10</span>
-                </div>
-              {% endif %}
-              {% if movie.duration %}
-                <span class="text-muted small">
-                  <i class="bi bi-clock"></i> {{ movie.duration|format_duration }}
-                </span>
-              {% endif %}
-              {% if movie.file_size %}
-                <span class="text-muted small">
-                  <i class="bi bi-hdd"></i> {{ movie.file_size }}
-                </span>
-              {% endif %}
-            </div>
-          </div>
         </div>
       </div>
 
-      <!-- Right: info + actions -->
-      <div class="col-lg-8">
+      <!-- Title + hero info -->
+      <div class="col-md-9 col-lg-10 text-white">
+        <h1 class="display-4 fw-bold mb-3">{{ movie.title }}</h1>
 
-        <!-- Badges row -->
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          {% if movie.content_type %}
-            <span class="badge bg-primary fs-6 px-3 py-2">
-              <i class="bi bi-collection-play"></i> {{ movie.get_content_type_display }}
-            </span>
-          {% endif %}
-          {% if movie.category %}
-            <span class="badge bg-info text-dark fs-6 px-3 py-2">
-              <i class="bi bi-tag"></i> {{ movie.category.name }}
-            </span>
+        <!-- Rating + meta line -->
+        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+          {% if movie.rating %}
+            <div class="d-flex align-items-center">
+              <i class="bi bi-star-fill text-warning me-1"></i>
+              <span class="fw-bold fs-5">{{ movie.rating|floatformat:1 }}</span>
+              <span class="text-white-50 ms-1">/10</span>
+            </div>
           {% endif %}
           {% if movie.year %}
-            <span class="badge bg-secondary fs-6 px-3 py-2">
-              <i class="bi bi-calendar"></i> {{ movie.year }}
-            </span>
+            <span class="text-white-50"><i class="bi bi-calendar-event"></i> {{ movie.year }}</span>
           {% endif %}
-          {% if movie.quality %}
-            <span class="badge bg-success fs-6 px-3 py-2">
-              <i class="bi bi-film"></i> {{ movie.quality }}
-            </span>
+          {% if movie.duration %}
+            <span class="text-white-50"><i class="bi bi-clock"></i> {{ movie.duration|format_duration }}</span>
           {% endif %}
-          {% if movie.rating %}
-            <span class="badge bg-warning text-dark fs-6 px-3 py-2">
-              <i class="bi bi-star-fill"></i> {{ movie.rating|floatformat:1 }}/10
-            </span>
+          {% if movie.language %}
+            <span class="text-white-50"><i class="bi bi-translate"></i> {{ movie.language }}</span>
           {% endif %}
-          <span class="badge bg-dark fs-6 px-3 py-2">
-            <i class="bi bi-eye"></i> {{ movie.views|intcomma }} views
-          </span>
         </div>
 
-        <!-- Overview -->
-        <div class="card shadow-sm border-0 rounded-4 mb-4">
-          <div class="card-header bg-white py-3">
-            <h5 class="mb-0"><i class="bi bi-info-circle"></i> Overview</h5>
+        <!-- Genre / category / quality chips -->
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          {% if movie.genres %}
+            <span class="hero-chip"><i class="bi bi-tags"></i> {{ movie.genres }}</span>
+          {% elif movie.category %}
+            <span class="hero-chip"><i class="bi bi-tag"></i> {{ movie.category.name }}</span>
+          {% endif %}
+          {% if movie.quality %}
+            <span class="hero-chip hero-chip--quality"><i class="bi bi-film"></i> {{ movie.quality }}</span>
+          {% endif %}
+          {% if movie.content_type %}
+            <span class="hero-chip"><i class="bi bi-collection-play"></i> {{ movie.get_content_type_display }}</span>
+          {% endif %}
+        </div>
+
+        <!-- Universe chips (multiverse membership) -->
+        {% if universes %}
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            <span class="text-white-50 small me-1 align-self-center">
+              <i class="bi bi-diagram-3"></i> Part of:
+            </span>
+            {% for u in universes %}
+              <a href="{% url 'multiverse_detail' u.slug %}"
+                 class="universe-chip"
+                 style="border-color: {{ u.accent_color }};">
+                <i class="bi bi-collection-play"></i> {{ u.name }}
+              </a>
+            {% endfor %}
           </div>
-          <div class="card-body">
-            {% if movie.overview %}
-              <p class="mb-0">{{ movie.overview|linebreaks }}</p>
-            {% elif movie.description %}
-              <p class="mb-0">{{ movie.description|linebreaks }}</p>
-            {% else %}
-              <p class="text-muted mb-0">No overview available.</p>
+        {% endif %}
+      </div>
+
+    </div>
+  </div>
+</section>
+
+
+<!-- ============================================================
+     MAIN BODY
+     ============================================================ -->
+<div class="container mt-4">
+  <div class="row">
+
+    <!-- ============================================================
+         LEFT COLUMN: Poster + quick-meta card
+         ============================================================ -->
+    <div class="col-lg-4 mb-4">
+      <div class="card shadow-sm border-0 rounded-4 overflow-hidden sticky-lg-top" style="top: 20px;">
+        {% if movie.poster %}
+          <img src="{{ movie.poster }}" alt="{{ movie.title }}"
+               class="card-img-top img-fluid"
+               style="object-fit: cover; min-height: 300px;"
+               loading="lazy" decoding="async"
+               onerror="this.onerror=null; this.src='{% static 'images/no-poster.jpg' %}';">
+        {% else %}
+          <img src="{% static 'images/no-poster.jpg' %}"
+               alt="No poster available"
+               class="card-img-top img-fluid"
+               style="object-fit: cover; min-height: 300px;">
+        {% endif %}
+
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            {% if movie.rating %}
+              <div>
+                <span class="fw-bold text-warning">★ {{ movie.rating|floatformat:1 }}</span>
+                <span class="text-muted">/10</span>
+              </div>
+            {% endif %}
+            {% if movie.duration %}
+              <span class="text-muted small">
+                <i class="bi bi-clock"></i> {{ movie.duration|format_duration }}
+              </span>
+            {% endif %}
+            {% if movie.file_size %}
+              <span class="text-muted small">
+                <i class="bi bi-hdd"></i> {{ movie.file_size }}
+              </span>
             {% endif %}
           </div>
         </div>
-
-        <!-- Details table (only fields on TelegramMovie) -->
-        <div class="card shadow-sm border-0 rounded-4 mb-4">
-          <div class="card-header bg-white py-3">
-            <h5 class="mb-0"><i class="bi bi-card-list"></i> Movie Details</h5>
-          </div>
-          <div class="card-body">
-            <table class="table table-borderless mb-0">
-              <tbody>
-                <tr>
-                  <th style="width: 35%;">Title</th>
-                  <td>{{ movie.title }}</td>
-                </tr>
-                {% if movie.content_type %}
-                <tr>
-                  <th>Content Type</th>
-                  <td>{{ movie.get_content_type_display }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.category %}
-                <tr>
-                  <th>Category</th>
-                  <td>{{ movie.category.name }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.year %}
-                <tr>
-                  <th>Year</th>
-                  <td>{{ movie.year }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.release_date %}
-                <tr>
-                  <th>Release Date</th>
-                  <td>{{ movie.release_date|date:"F j, Y" }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.duration %}
-                <tr>
-                  <th>Duration</th>
-                  <td>{{ movie.duration|format_duration }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.quality %}
-                <tr>
-                  <th>Quality</th>
-                  <td>{{ movie.quality }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.language %}
-                <tr>
-                  <th>Language</th>
-                  <td>{{ movie.language }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.season %}
-                <tr>
-                  <th>Season</th>
-                  <td>{{ movie.season }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.episode %}
-                <tr>
-                  <th>Episode</th>
-                  <td>{{ movie.episode }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.genres %}
-                <tr>
-                  <th>Genres</th>
-                  <td>{{ movie.genres }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.file_size %}
-                <tr>
-                  <th>File Size</th>
-                  <td>{{ movie.file_size }}</td>
-                </tr>
-                {% endif %}
-                {% if movie.status %}
-                <tr>
-                  <th>Status</th>
-                  <td>{{ movie.get_status_display }}</td>
-                </tr>
-                {% endif %}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Tags -->
-        {% if movie.tags %}
-        <div class="card shadow-sm border-0 rounded-4 mb-4">
-          <div class="card-header bg-white py-3">
-            <h5 class="mb-0"><i class="bi bi-tags"></i> Tags</h5>
-          </div>
-          <div class="card-body">
-            {% for tag in movie.tags.split %}
-              {% if tag %}
-                <span class="badge bg-secondary me-1 mb-1">{{ tag|cut:"," }}</span>
-              {% endif %}
-            {% endfor %}
-          </div>
-        </div>
-        {% endif %}
-
-        <!-- Action buttons -->
-        {% if is_verified %}
-          <div class="card shadow-sm border-0 rounded-4 bg-light">
-            <div class="card-body">
-              <div class="d-flex flex-wrap gap-3 justify-content-center justify-content-lg-start">
-                {% if trailer_url %}
-                  <a href="{{ trailer_url }}" target="_blank" rel="noopener" class="btn btn-success btn-lg">
-                    <i class="bi bi-play-circle"></i> Watch Trailer
-                  </a>
-                {% else %}
-                  <button type="button" class="btn btn-success btn-lg" disabled>
-                    <i class="bi bi-play-circle"></i> Trailer unavailable
-                  </button>
-                {% endif %}
-
-                {% if movie.can_download_from_website %}
-                  <a href="{% url 'website_download' movie.id %}" class="btn btn-primary btn-lg">
-                    <i class="bi bi-download"></i> Download on Website
-                  </a>
-                {% endif %}
-
-                <a href="{% url 'download_movie' movie.id %}" class="btn btn-warning btn-lg">
-                  <i class="bi bi-telegram"></i> Watch on Telegram
-                </a>
-
-                <a href="{% url 'add_to_watchlist' movie.id %}" class="btn btn-info btn-lg">
-                  <i class="bi bi-bookmark-plus"></i> Add to Watchlist
-                </a>
-              </div>
-
-              {% if not movie.can_download_from_website %}
-                <div class="alert alert-info mb-0 mt-3 small">
-                  <i class="bi bi-info-circle"></i>
-                  This movie is larger than 2 GB and can only be downloaded via Telegram.
-                </div>
-              {% endif %}
-            </div>
-          </div>
-        {% else %}
-          <div class="alert alert-warning d-flex align-items-center shadow-sm rounded-4" role="alert">
-            <i class="bi bi-exclamation-triangle-fill fs-2 me-3"></i>
-            <div>
-              <strong>Verification Required</strong><br>
-              Please verify your Telegram account and join the required channels to watch or download this content.
-            </div>
-          </div>
-          <div class="text-center mt-3">
-            <a href="{% url 'verify_telegram' %}" class="btn btn-warning btn-lg px-5">
-              <i class="bi bi-telegram"></i> Verify Telegram Account
-            </a>
-          </div>
-        {% endif %}
       </div>
     </div>
 
-    <!-- Back navigation -->
-    <div class="mt-4 d-flex gap-2">
-      <a href="{% url 'video_list' %}" class="btn btn-outline-secondary">
-        <i class="bi bi-arrow-left"></i> Back to Library
-      </a>
-      {% if user.is_staff %}
-        <a href="{% url 'movie_management' %}" class="btn btn-outline-dark">
-          <i class="bi bi-gear"></i> Manage Movies
-        </a>
+
+    <!-- ============================================================
+         RIGHT COLUMN
+         ============================================================ -->
+    <div class="col-lg-8">
+
+      <!-- ---------- 2. MOVIE INFORMATION & DESCRIPTION ---------- -->
+      <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-header bg-white py-3">
+          <h5 class="mb-0"><i class="bi bi-info-circle"></i> Overview</h5>
+        </div>
+        <div class="card-body">
+          {% if movie.overview %}
+            <p class="mb-0">{{ movie.overview|linebreaks }}</p>
+          {% elif movie.description %}
+            <p class="mb-0">{{ movie.description|linebreaks }}</p>
+          {% else %}
+            <p class="text-muted mb-0">No overview available.</p>
+          {% endif %}
+        </div>
+      </div>
+
+
+      <!-- ---------- 3. MAIN ACTION BUTTONS ----------
+           Watch Trailer  |  Download Movie
+           ----------------------------------------------
+           Strictly two primary buttons, per the requested layout:
+             * Watch Trailer  → plays the trailer only
+             * Download Movie → pulls the Telegram-shared content
+      -->
+      {% if is_verified %}
+        <div class="card shadow-sm border-0 rounded-4 bg-light mb-4">
+          <div class="card-body">
+
+            <div class="row g-3">
+              <!-- Watch Trailer -->
+              <div class="col-md-6">
+                {% if trailer_url %}
+                  <a href="{{ trailer_url }}"
+                     target="_blank" rel="noopener"
+                     class="btn btn-success btn-lg w-100 btn-hero-action">
+                    <i class="bi bi-play-circle-fill"></i> Watch Trailer
+                  </a>
+                {% else %}
+                  <button type="button"
+                          class="btn btn-outline-secondary btn-lg w-100 btn-hero-action"
+                          disabled>
+                    <i class="bi bi-play-circle"></i> Trailer Not Available
+                  </button>
+                {% endif %}
+              </div>
+
+              <!-- Download Movie -->
+              <div class="col-md-6">
+                {% if download_available %}
+                  <a href="{% url 'download_movie' movie.id %}"
+                     class="btn btn-primary btn-lg w-100 btn-hero-action">
+                    <i class="bi bi-download"></i> Download Movie
+                  </a>
+                {% else %}
+                  <button type="button"
+                          class="btn btn-outline-secondary btn-lg w-100 btn-hero-action"
+                          disabled>
+                    <i class="bi bi-download"></i> Download Unavailable
+                  </button>
+                {% endif %}
+              </div>
+            </div>
+
+            <!-- Secondary actions (still useful, but not primary) -->
+            <div class="d-flex flex-wrap gap-2 mt-3">
+              <a href="{% url 'add_to_watchlist' movie.id %}"
+                 class="btn btn-outline-info btn-sm">
+                <i class="bi bi-bookmark-plus"></i> Add to Watchlist
+              </a>
+              {% if user.is_staff %}
+                <a href="{% url 'edit_movie' movie.id %}"
+                   class="btn btn-outline-dark btn-sm">
+                  <i class="bi bi-pencil-square"></i> Edit
+                </a>
+              {% endif %}
+            </div>
+
+            <!-- Contextual hint -->
+            {% if download_available and not movie.can_download_from_website %}
+              <div class="alert alert-info mb-0 mt-3 small">
+                <i class="bi bi-telegram"></i>
+                The download opens the specific Telegram post for this title — no searching required.
+              </div>
+            {% endif %}
+            {% if not trailer_url %}
+              <div class="alert alert-warning mb-0 mt-3 small">
+                <i class="bi bi-info-circle"></i>
+                No trailer has been linked to this title yet.
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      {% else %}
+        <!-- Not verified: show verification call-to-action instead -->
+        <div class="alert alert-warning d-flex align-items-center shadow-sm rounded-4 mb-4" role="alert">
+          <i class="bi bi-exclamation-triangle-fill fs-2 me-3"></i>
+          <div>
+            <strong>Verification Required</strong><br>
+            Please verify your Telegram account to play trailers and download movies.
+          </div>
+        </div>
+        <div class="text-center mb-4">
+          <a href="{% url 'verify_telegram' %}" class="btn btn-warning btn-lg px-5">
+            <i class="bi bi-telegram"></i> Verify Telegram Account
+          </a>
+        </div>
       {% endif %}
+
+
+      <!-- ---------- 4. OTHER MOVIE INFORMATION ---------- -->
+
+      <!-- Details table -->
+      <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-header bg-white py-3">
+          <h5 class="mb-0"><i class="bi bi-card-list"></i> Movie Details</h5>
+        </div>
+        <div class="card-body">
+          <table class="table table-borderless mb-0">
+            <tbody>
+              <tr>
+                <th style="width: 35%;">Title</th>
+                <td>{{ movie.title }}</td>
+              </tr>
+              {% if movie.content_type %}
+              <tr>
+                <th>Content Type</th>
+                <td>{{ movie.get_content_type_display }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.category %}
+              <tr>
+                <th>Category</th>
+                <td>{{ movie.category.name }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.year %}
+              <tr>
+                <th>Year</th>
+                <td>{{ movie.year }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.release_date %}
+              <tr>
+                <th>Release Date</th>
+                <td>{{ movie.release_date|date:"F j, Y" }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.duration %}
+              <tr>
+                <th>Duration</th>
+                <td>{{ movie.duration|format_duration }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.quality %}
+              <tr>
+                <th>Quality</th>
+                <td>{{ movie.quality }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.language %}
+              <tr>
+                <th>Language</th>
+                <td>{{ movie.language }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.season %}
+              <tr>
+                <th>Season</th>
+                <td>{{ movie.season }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.episode %}
+              <tr>
+                <th>Episode</th>
+                <td>{{ movie.episode }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.genres %}
+              <tr>
+                <th>Genres</th>
+                <td>{{ movie.genres }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.file_size %}
+              <tr>
+                <th>File Size</th>
+                <td>{{ movie.file_size }}</td>
+              </tr>
+              {% endif %}
+              {% if movie.status %}
+              <tr>
+                <th>Status</th>
+                <td>{{ movie.get_status_display }}</td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tags -->
+      {% if movie.tags %}
+      <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-header bg-white py-3">
+          <h5 class="mb-0"><i class="bi bi-tags"></i> Tags</h5>
+        </div>
+        <div class="card-body">
+          {% for tag in movie.tags.split %}
+            {% if tag %}
+              <span class="badge bg-secondary me-1 mb-1">{{ tag|cut:"," }}</span>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
     </div>
+  </div>
+
+  <!-- ---------- Recommendations ---------- -->
+  {% if recommendations %}
+  <div class="mt-5">
+    <h4 class="mb-3"><i class="bi bi-stars"></i> You May Also Like</h4>
+    <div class="row g-3">
+      {% for rec in recommendations %}
+        <div class="col-6 col-md-4 col-lg-3">
+          <a href="{% url 'movie_detail' rec.id %}" class="text-decoration-none">
+            <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden movie-card">
+              {% if rec.poster %}
+                <img src="{{ rec.poster }}" class="card-img-top" alt="{{ rec.title }}"
+                     loading="lazy" decoding="async"
+                     style="aspect-ratio: 2/3; object-fit: cover;"
+                     onerror="this.onerror=null; this.src='{% static 'images/no-poster.jpg' %}';">
+              {% else %}
+                <img src="{% static 'images/no-poster.jpg' %}" class="card-img-top"
+                     alt="No poster"
+                     loading="lazy" decoding="async"
+                     style="aspect-ratio: 2/3; object-fit: cover;">
+              {% endif %}
+              <div class="card-body p-2">
+                <p class="card-title small text-dark mb-0 text-truncate">{{ rec.title }}</p>
+                {% if rec.year %}
+                  <p class="text-muted small mb-0">{{ rec.year }}</p>
+                {% endif %}
+              </div>
+            </div>
+          </a>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- ---------- Back navigation ---------- -->
+  <div class="mt-5 d-flex gap-2 flex-wrap">
+    <a href="{% url 'video_list' %}" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left"></i> Back to Library
+    </a>
+    {% if user.is_staff %}
+      <a href="{% url 'movie_management' %}" class="btn btn-outline-dark">
+        <i class="bi bi-gear"></i> Manage Movies
+      </a>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
