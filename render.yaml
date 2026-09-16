@@ -16,8 +16,7 @@ services:
       - key: ALLOWED_HOSTS
         value: movies-hub-6dhp.onrender.com
       - key: BASE_URL
-        value: https://movies-hub-6dhp.onrender.com   # <-- add this
-      # ... other keys (AWS, TELEGRAM_BOT_TOKEN, MAIN_CHANNEL_ID, TELEGRAM_ADMIN_IDS)
+        value: https://movies-hub-6dhp.onrender.com
     databases:
       - name: movieshub-db
         databaseName: movieshub

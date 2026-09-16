@@ -292,18 +292,18 @@ else:
     MAIN_CHANNEL_ID = None
     if not DEBUG:
         logger.warning("MAIN_CHANNEL_ID is not configured.")
-
+        
 # --- Members channel (optional) ---
-_members_raw = os.getenv("MOVIESHUB_MEMBERS", "").strip()
-if _members_raw:
-    try:
-        MOVIESHUB_MEMBERS = int(_members_raw)
-    except ValueError as exc:
-        raise ValueError(
-            "MOVIESHUB_MEMBERS must be a valid Telegram chat ID."
-        ) from exc
-else:
-    MOVIESHUB_MEMBERS = None
+# _members_raw = os.getenv("MAIN_CHANNEL_ID", "").strip()
+# if _members_raw:
+#     try:
+#         MAIN_CHANNEL_ID = int(_members_raw)
+#     except ValueError as exc:
+#         raise ValueError(
+#             "MAIN_CHANNEL_ID must be a valid Telegram chat ID."
+#         ) from exc
+# else:
+#     MAIN_CHANNEL_ID = None
 
 TELEGRAM_BOT_USERNAME = os.getenv(
     "TELEGRAM_BOT_USERNAME",
