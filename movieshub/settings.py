@@ -406,6 +406,11 @@ CONTACT_CHANNEL_URL = os.getenv("CONTACT_CHANNEL_URL", "")
 # EXTERNAL APIs
 # ============================================================
 
+# Optional. If set, the YouTube Data API v3 is used for the search.
+# Free tier: 10 000 units/day — a search costs 100 units, so ~100 lookups/day.
+# https://console.cloud.google.com/apis/library/youtube.googleapis.com
+YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "")
+
 # ---- TMDB ----
 TMDB_API_KEY = os.getenv("TMDB_API_KEY", "").strip()
 

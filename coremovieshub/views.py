@@ -142,18 +142,20 @@ def telegram_webhook(request):
 
 def _resolve_trailer_url(movie: TelegramMovie) -> str:
     """
-    Return the best available trailer URL for a movie.
+    Return the best trailer URL for a movie.
 
-    Priority:
-      1. `movie.trailer_url` — the movie's own stored trailer.
-      2. The linked TMDB record's `trailer_url` property (built from
-         `trailer_key` + `trailer_site`).
-
-    Returns '' if nothing is available.
+    Order:
+      1. ``movie.trailer_url``         — already stored on the row.
+      2. Linked ``TMDBMovie.trailer_url`` — comes from TMDB trailer_key.
+      3. Auto-fetch (TMDb → YouTube API → YouTube scrape) and cache it
+         back onto ``movie.trailer_url`` so every subsequent click is
+         instant.
     """
+    # 1. Stored on the movie itself.
     if movie.trailer_url:
         return movie.trailer_url
 
+    # 2. Stored on the linked TMDB record.
     if movie.tmdb_id:
         tmdb = (
             TMDBMovie.objects
@@ -161,11 +163,18 @@ def _resolve_trailer_url(movie: TelegramMovie) -> str:
             .only("trailer_key", "trailer_site")
             .first()
         )
-        if tmdb:
-            return tmdb.trailer_url or ""
+        if tmdb and tmdb.trailer_key:
+            url = tmdb.trailer_url or ""
+            if url:
+                return url
 
-    return ""
-
+    # 3. Auto-fetch + cache.
+    try:
+        from coremovieshub.services.trailer_finder import find_and_cache_trailer
+        return find_and_cache_trailer(movie)
+    except Exception:  # noqa: BLE001
+        logger.exception("Auto trailer lookup failed for movie %s", movie.pk)
+        return ""
 
 @login_required
 def watch_movie(request, movie_id):
