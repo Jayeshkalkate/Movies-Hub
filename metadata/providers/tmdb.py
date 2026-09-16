@@ -6,19 +6,30 @@ This module provides a reusable client for interacting with The Movie Database (
 It includes retry logic, proper error handling, and integrates with Django settings.
 It also integrates the movie_parser to clean raw captions before searching.
 
+Trailers
+--------
+TMDB only returns the `videos` block when the caller explicitly asks for it
+via `append_to_response=videos`. The client now does this automatically in
+`get_best_movie()`, `get_best_movie_from_text()`, and `get_movie_trailer()`,
+and `format_movie()` returns `trailer_key` / `trailer_site` ready to be
+stored on the TMDBMovie model.
+
 Usage:
     from tmdb import get_tmdb_client
     client = get_tmdb_client()
 
-    # For clean titles (returns formatted dict):
+    # For clean titles (returns formatted dict, incl. trailer_key):
     movie = client.get_best_movie("Inception", year=2010)
-    print(movie['title'], movie['release_year'], movie['overview'])
+    print(movie['title'], movie['release_year'], movie['trailer_key'])
 
     # For raw captions / filenames:
     movie = client.get_best_movie_from_text("Inception 2010 1080p WEB-DL x264")
 
     # To get raw details (not formatted) if needed:
     raw = client.get_best_movie("The Matrix", formatted=False)
+
+    # Just the trailer:
+    key, site = client.get_movie_trailer(27205)
 """
 
 import logging
@@ -82,6 +93,9 @@ __all__ = [
     "TMDbNotFound",
     "TMDbRateLimitError",
     "get_tmdb_client",
+    "extract_trailer",
+    "format_movie",
+    "format_tv",
 ]
 
 
@@ -107,6 +121,45 @@ class TMDbRateLimitError(TMDbError):
     pass
 
 
+# ------------------- Trailer Extraction -------------------
+
+def extract_trailer(details: Dict[str, Any]) -> Tuple[str, str]:
+    """
+    Pull the best trailer (key, site) out of a TMDB movie details response.
+
+    TMDB only returns `videos` when the caller passes
+    `append_to_response=videos` (or `videos,credits,…`). If the block is
+    missing we return ("", "") — never raise, never guess.
+
+    Preference order:
+      1. official YouTube "Trailer"
+      2. any YouTube "Trailer"
+      3. any YouTube video (Teaser, Clip, Featurette…)
+      4. first non-YouTube video
+    """
+    videos = (details.get("videos") or {}).get("results") or []
+    if not videos:
+        return "", ""
+
+    youtube_trailers = [
+        v for v in videos
+        if v.get("site") == "YouTube" and v.get("type") == "Trailer"
+    ]
+    youtube_any = [v for v in videos if v.get("site") == "YouTube"]
+
+    pool = youtube_trailers or youtube_any or videos
+    # Official first, then anything labelled Trailer, then whatever's left.
+    pool.sort(key=lambda v: (
+        not v.get("official", False),
+        v.get("type") != "Trailer",
+    ))
+
+    best = pool[0]
+    key = (best.get("key") or "").strip()
+    site = (best.get("site") or "YouTube").strip() or "YouTube"
+    return key, site
+
+
 # ------------------- Formatter Functions -------------------
 
 def format_movie(details: Dict[str, Any]) -> Dict[str, Any]:
@@ -114,7 +167,10 @@ def format_movie(details: Dict[str, Any]) -> Dict[str, Any]:
     Format raw movie details from TMDb into a clean, structured dict.
 
     Args:
-        details: The full movie details response from TMDb.
+        details: The full movie details response from TMDb. For the
+                 trailer fields to be populated, this response must
+                 include the `videos` block (i.e. it was fetched with
+                 `append_to_response=videos`).
 
     Returns:
         Dict with keys: id, title, original_title, release_year, release_date,
@@ -122,12 +178,14 @@ def format_movie(details: Dict[str, Any]) -> Dict[str, Any]:
                          vote_count, genres, runtime, status, tagline, imdb_id,
                          original_language, budget, revenue,
                          production_companies, production_countries,
-                         spoken_languages.
+                         spoken_languages, trailer_key, trailer_site.
     """
     def get_year(date_str):
         if date_str and len(date_str) >= 4:
             return date_str[:4]
         return None
+
+    trailer_key, trailer_site = extract_trailer(details)
 
     return {
         "id": details.get("id"),
@@ -152,6 +210,9 @@ def format_movie(details: Dict[str, Any]) -> Dict[str, Any]:
         "production_companies": [c["name"] for c in details.get("production_companies", [])],
         "production_countries": [c["name"] for c in details.get("production_countries", [])],
         "spoken_languages": [l["name"] for l in details.get("spoken_languages", [])],
+        # --- Trailer ---
+        "trailer_key": trailer_key,
+        "trailer_site": trailer_site or "YouTube",
     }
 
 
@@ -625,6 +686,9 @@ class TMDbClient:
 
         This method implements the full pipeline: Search → ID → Details → Formatter.
 
+        The details call includes `append_to_response=videos` so the returned
+        dict (formatted or raw) carries the trailer key/site.
+
         Args:
             title: Clean movie title.
             year: Optional year.
@@ -653,9 +717,10 @@ class TMDbClient:
             logger.warning(f"Search result missing ID for title='{title}'")
             return None
 
-        # Step 2: Fetch details using the ID
+        # Step 2: Fetch details using the ID — with videos appended so the
+        # trailer is available to format_movie().
         try:
-            details = self.get_movie(movie_id)
+            details = self.get_movie(movie_id, append_to_response="videos")
         except TMDbError as e:
             logger.error(f"Failed to fetch details for movie ID {movie_id}: {e}")
             # Re-raise or return None? We'll raise to signal failure.
@@ -678,6 +743,9 @@ class TMDbClient:
         Parse raw text, search, fetch details, and format the best movie match.
 
         Implements the full pipeline: Parse → Search → ID → Details → Formatter.
+
+        The details call includes `append_to_response=videos` so the returned
+        dict (formatted or raw) carries the trailer key/site.
 
         Args:
             raw_text: Raw caption/filename.
@@ -702,9 +770,9 @@ class TMDbClient:
             logger.warning(f"Search result missing ID for raw text: {raw_text[:50]}...")
             return None
 
-        # Step 2: Fetch details
+        # Step 2: Fetch details — with videos appended
         try:
-            details = self.get_movie(movie_id)
+            details = self.get_movie(movie_id, append_to_response="videos")
         except TMDbError as e:
             logger.error(f"Failed to fetch details for movie ID {movie_id}: {e}")
             raise
@@ -815,6 +883,8 @@ class TMDbClient:
         Args:
             movie_id: The TMDb movie ID.
             append_to_response: Comma-separated list of additional endpoints to include.
+                Pass `"videos"` (or `"videos,credits"`, etc.) to receive the
+                trailer block that `extract_trailer()` parses.
             language: Override the default language for this request.
 
         Returns:
@@ -920,6 +990,26 @@ class TMDbClient:
         self._verify_tv_result(tv)
         return tv
 
+    # ------------------- Trailer Convenience -------------------
+
+    def get_movie_trailer(self, movie_id: int) -> Tuple[str, str]:
+        """
+        Return (youtube_key, site) for a movie, or ("", "") if none exists.
+
+        This is a single-purpose method used by the `backfill_trailers`
+        management command to fill `TMDBMovie.trailer_key` for rows that
+        were created before the client started requesting the `videos`
+        block automatically.
+
+        Never raises: any TMDb error is logged and returns ("", "").
+        """
+        try:
+            details = self.get_movie(movie_id, append_to_response="videos")
+        except TMDbError as exc:
+            logger.warning("get_movie_trailer failed for %s: %s", movie_id, exc)
+            return "", ""
+        return extract_trailer(details)
+
     # ------------------- Additional Endpoints -------------------
 
     def get_movie_credits(self, movie_id: int) -> Dict[str, Any]:
@@ -1018,8 +1108,16 @@ if __name__ == "__main__":
             for key, value in movie.items():
                 if value is not None:
                     print(f"  {key}: {value}")
+            if movie.get("trailer_key"):
+                print(f"\n  Trailer: https://www.youtube.com/watch?v={movie['trailer_key']}")
+            else:
+                print("\n  No trailer on TMDB for this title.")
         else:
             print("No movie found.")
+
+        # Test just the trailer for a known movie
+        key, site = client.get_movie_trailer(27205)  # Inception
+        print(f"\nDirect trailer fetch: {site} -> {key or '(none)'}")
 
         # Test TV
         raw_tv = "The Expanse S01E05 1080p"
@@ -1042,4 +1140,3 @@ if __name__ == "__main__":
     finally:
         if 'client' in locals():
             client.close()
-            
