@@ -16,6 +16,7 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
+from django.views.generic import TemplateView
 
 # ============================================================
 # ERROR HANDLERS
@@ -32,6 +33,15 @@ handler500 = "django.views.defaults.server_error"
 # URL PATTERNS
 # ============================================================
 urlpatterns = [
+    
+    path(
+        "googleb2111897b41dceb9.html",
+        TemplateView.as_view(
+            template_name="googleb2111897b41dceb9.html",
+            content_type="text/html",
+        ),
+    ),
+    
     # --- Django admin (must come first) ---
     path("admin/", admin.site.urls),
 
