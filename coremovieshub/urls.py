@@ -111,6 +111,10 @@ urlpatterns = [
          views.telegram_webhook,
          name="telegram_webhook"),
 
+    path("healthz/",
+         views.healthz,
+         name="healthz"),
+
     path("join-channel/<int:movie_id>/",
          views.join_channel,
          name="join_channel"),

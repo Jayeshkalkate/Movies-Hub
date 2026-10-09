@@ -1228,3 +1228,18 @@ def multiverse_detail(request, slug):
             "next_up": next_up,
         },
     )
+
+
+# ============================================================
+# HEALTH CHECK (Render + wake-up loader page)
+# ============================================================
+def healthz(request):
+    """DB-free health check.
+
+    The CORS header lets the static loader page (another origin) read the answer;
+    while the service is asleep Render replies without it, so the loader keeps waiting.
+    """
+    response = JsonResponse({"status": "ok"})
+    response["Access-Control-Allow-Origin"] = "*"
+    response["Cache-Control"] = "no-store"
+    return response

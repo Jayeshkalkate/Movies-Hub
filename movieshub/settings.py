@@ -50,6 +50,7 @@ ALLOWED_HOSTS = [
             "movies-hub-6dhp.onrender.com",
         ]
         + os.getenv("ALLOWED_HOSTS", "").split(",")
+        + [os.getenv("RENDER_EXTERNAL_HOSTNAME", "")]  # injected by Render
     )
     if host.strip()
 ]
@@ -326,6 +327,8 @@ if not DEBUG and not TELEGRAM_SECRET:
 CSRF_TRUSTED_ORIGINS = [
     "https://movies-hub-6dhp.onrender.com",
 ]
+if os.getenv("RENDER_EXTERNAL_HOSTNAME"):
+    CSRF_TRUSTED_ORIGINS.append("https://" + os.environ["RENDER_EXTERNAL_HOSTNAME"])
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
@@ -368,6 +371,7 @@ SECURE_REFERRER_POLICY = "same-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 
 SECURE_SSL_REDIRECT = not DEBUG
+SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]  # platform health checks arrive over plain HTTP
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0

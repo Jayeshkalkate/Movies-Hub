@@ -4,6 +4,7 @@ services:
     runtime: python
     buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput
     startCommand: gunicorn movieshub.wsgi:application
+    healthCheckPath: /healthz/
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -12,12 +13,22 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: DEBUG
-        value: false
+        value: "false"
       - key: ALLOWED_HOSTS
         value: movies-hub-6dhp.onrender.com
       - key: BASE_URL
         value: https://movies-hub-6dhp.onrender.com
-    databases:
-      - name: movieshub-db
-        databaseName: movieshub
-        user: movieshub
+
+  # Free static site (never sleeps): shows "Application loading" and wakes the Django service.
+  - type: web
+    name: movieshub-loader
+    runtime: static
+    staticPublishPath: ./loader
+    pullRequestPreviewsEnabled: false
+
+# `databases` must be a top-level key in a Render Blueprint (it was nested under the service).
+# Note: Render's free PostgreSQL expires after 30 days; use an external free DB (e.g. Neon) for permanent data.
+databases:
+  - name: movieshub-db
+    databaseName: movieshub
+    user: movieshub

@@ -198,3 +198,7 @@ data/
 
 vendor/
 .env
+
+# Telegram user session = full account access. Never commit.
+*.session
+*.session-journal
