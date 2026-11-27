@@ -92,6 +92,41 @@
           </div>
         {% endif %}
       </div>
+
+      <!-- Animated poster showcase: uses featured titles, then latest titles as a fallback. -->
+      <aside class="mh-hero__showcase" aria-label="A preview of the MoviesHub movie collection">
+        <div class="mh-showcase__glow" aria-hidden="true"></div>
+        <div class="mh-showcase__orbit mh-showcase__orbit--one" aria-hidden="true"></div>
+        <div class="mh-showcase__orbit mh-showcase__orbit--two" aria-hidden="true"></div>
+        <div class="mh-showcase__label"><span class="mh-showcase__live-dot"></span> YOUR NEXT MOVIE AWAITS</div>
+        <div class="mh-showcase__posters" aria-hidden="true">
+          {% for movie in featured_movies|default:latest_movies|slice:":5" %}
+            <div class="mh-showcase-poster mh-showcase-poster--{{ forloop.counter }}">
+              {% if movie.poster %}
+                <img src="{{ movie.poster }}" alt="" loading="lazy"
+                     onerror="this.style.display='none';this.nextElementSibling.hidden=false;">
+                <div class="mh-showcase-poster__fallback" hidden><i class="fas fa-film"></i></div>
+              {% else %}
+                <div class="mh-showcase-poster__fallback"><i class="fas fa-film"></i></div>
+              {% endif %}
+              <span class="mh-showcase-poster__shade"></span>
+              <span class="mh-showcase-poster__title">{{ movie.title|truncatechars:23 }}</span>
+            </div>
+          {% empty %}
+            <div class="mh-showcase-poster mh-showcase-poster--1 mh-showcase-poster--sample"><i class="fas fa-masks-theater"></i><span>DRAMA</span></div>
+            <div class="mh-showcase-poster mh-showcase-poster--2 mh-showcase-poster--sample"><i class="fas fa-rocket"></i><span>SCI-FI</span></div>
+            <div class="mh-showcase-poster mh-showcase-poster--3 mh-showcase-poster--sample"><i class="fas fa-compass"></i><span>ADVENTURE</span></div>
+            <div class="mh-showcase-poster mh-showcase-poster--4 mh-showcase-poster--sample"><i class="fas fa-masks-theater"></i><span>THRILLER</span></div>
+            <div class="mh-showcase-poster mh-showcase-poster--5 mh-showcase-poster--sample"><i class="fas fa-heart"></i><span>ROMANCE</span></div>
+          {% endfor %}
+        </div>
+        <div class="mh-showcase__floating-note mh-showcase__floating-note--top">
+          <i class="fas fa-sparkles"></i><span><strong>Discover</strong><small>Stories worth watching</small></span>
+        </div>
+        <div class="mh-showcase__floating-note mh-showcase__floating-note--bottom">
+          <i class="fas fa-play"></i><span><strong>Press play</strong><small>Your next favourite starts here</small></span>
+        </div>
+      </aside>
     </div>
   </div>
 </section>

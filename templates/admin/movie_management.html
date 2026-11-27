@@ -153,9 +153,10 @@
             </li>
           {% endif %}
 
-          <li class="page-item disabled">
-            <span class="page-link bg-light">
-              Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+          <li class="page-item page-status">
+            <span class="page-link page-status__label" aria-current="page">
+              <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+              <span>Page <strong>{{ page_obj.number }}</strong> of <strong>{{ page_obj.paginator.num_pages }}</strong></span>
             </span>
           </li>
 

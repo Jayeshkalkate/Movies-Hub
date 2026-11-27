@@ -19,7 +19,7 @@ title-search links:
 - The links pass movie title text only. They do not share login credentials,
   upload data, or SceneSeek's private job access tokens.
 
-SceneSeek: https://sceneseek.onrender.com/
+SceneSeek: https://sceneseek-web.onrender.com/
 
 ## Main features
 
@@ -130,3 +130,12 @@ points crawlers to the sitemap and excludes admin, dashboard and account paths.
 - Portfolio: https://devjayesh-portfolio.netlify.app/
 - GitHub: https://github.com/Jayeshkalkate
 - LinkedIn: https://www.linkedin.com/in/jayesh-kalkate-31a250242/
+
+## Latest UI fixes
+
+- SceneSeek navigation now targets `https://sceneseek-web.onrender.com/` (the deployed web frontend).
+- The homepage hero includes an animated poster collage sourced from featured titles, falling back to recent titles when no feature flag is set.
+- Pagination's current-page indicator uses theme-aware contrast in both light and dark modes.
+- Added responsive poster float, glow, card entrance and hover motion, with `prefers-reduced-motion` support.
+
+After deploying, confirm the Render environment variable `SCENESEEK_BASE_URL` is set to `https://sceneseek-web.onrender.com` if it is explicitly configured in the service dashboard.

@@ -19,7 +19,7 @@ services:
       - key: BASE_URL
         value: https://movies-hub-6dhp.onrender.com
       - key: SCENESEEK_BASE_URL
-        value: https://sceneseek.onrender.com
+        value: https://sceneseek-web.onrender.com
       - key: WATCH_PROVIDER_REGION
         value: IN
       - key: SENTRY_DSN

@@ -12,7 +12,7 @@ jobs:
       DEBUG: "true"
       SECRET_KEY: "ci-only-secret-do-not-use"
       BASE_URL: "http://testserver"
-      SCENESEEK_BASE_URL: "https://sceneseek.onrender.com"
+      SCENESEEK_BASE_URL: "https://sceneseek-web.onrender.com"
       WATCH_PROVIDER_REGION: "IN"
     steps:
       - uses: actions/checkout@v4

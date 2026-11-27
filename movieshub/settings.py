@@ -374,7 +374,7 @@ BASE_URL = os.getenv(
 
 SCENESEEK_BASE_URL = os.getenv(
     "SCENESEEK_BASE_URL",
-    "https://sceneseek.onrender.com",
+    "https://sceneseek-web.onrender.com",
 ).rstrip("/")
 WATCH_PROVIDER_REGION = os.getenv("WATCH_PROVIDER_REGION", "IN").strip().upper() or "IN"
 

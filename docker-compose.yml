@@ -9,7 +9,7 @@ services:
       DEBUG: "true"
       SECRET_KEY: "local-development-only-change-me"
       BASE_URL: "http://localhost:8000"
-      SCENESEEK_BASE_URL: "https://sceneseek.onrender.com"
+      SCENESEEK_BASE_URL: "https://sceneseek-web.onrender.com"
       WATCH_PROVIDER_REGION: "IN"
     ports:
       - "8000:8000"
