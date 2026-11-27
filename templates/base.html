@@ -5,7 +5,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
     <meta name="theme-color" content="#0F0F0F" id="themeColorMeta" />
-    <meta name="keywords" content="movies, streaming, watchlist, telegram, MoviesHub" />
+    <meta name="keywords" content="movies, movie discovery, watchlist, movie recommendations, MoviesHub" />
+    <meta name="description" content="{% block meta_description %}Discover movies, explore cinematic universes, manage your watchlist, rate titles and find legal streaming availability on MoviesHub.{% endblock %}" />
+    <meta property="og:site_name" content="MoviesHub" />
+    <meta property="og:type" content="{% block og_type %}website{% endblock %}" />
+    <meta property="og:title" content="{% block og_title %}MoviesHub — Movie Discovery{% endblock %}" />
+    <meta property="og:description" content="{% block og_description %}Discover movies, explore universes and find where to watch.{% endblock %}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}" />
 
     <!-- ═══════════════════════════════════════════════════════════
          TITLE  +  PER-PAGE META / OG / CANONICAL
@@ -1430,7 +1437,7 @@
                         </a>
                     </li>
                     <li role="none">
-                        <a href="https://sceneseek-web.onrender.com/?source=pwa"
+                        <a href="{{ sceneseek_url|default:"https://sceneseek.onrender.com" }}/"
                            role="menuitem" target="_blank" rel="noopener noreferrer"
                            aria-label="Open SceneSeek in a new tab">
                             <i class="fas fa-clapperboard" aria-hidden="true"></i> SceneSeek
@@ -1500,6 +1507,11 @@
                                 <li role="none">
                                     <a href="{% url 'my_watchlist' %}" role="menuitem">
                                         <i class="fas fa-bookmark" aria-hidden="true"></i> Watchlist
+                                    </a>
+                                </li>
+                                <li role="none">
+                                    <a href="{% url 'personalized_recommendations' %}" role="menuitem">
+                                        <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> For You
                                     </a>
                                 </li>
                                 {% if user.is_staff %}

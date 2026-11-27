@@ -50,6 +50,9 @@ urlpatterns = [
          views.movie_detail,
          name="movie_detail"),
 
+    path("movie/<int:movie_id>/rate/", views.rate_movie, name="rate_movie"),
+    path("recommendations/", views.personalized_recommendations, name="personalized_recommendations"),
+
     path("category/<slug:slug>/",
          views.category_movies,
          name="category_movies"),

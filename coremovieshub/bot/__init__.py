@@ -23,6 +23,8 @@ from .handlers import (
     video_received,
     cancel,
     search_movies,
+    digest_subscribe,
+    digest_unsubscribe,
     TITLE,
     CATEGORY_STATE,
     YEAR,
@@ -49,6 +51,12 @@ def setup_bot():
 
     application.add_handler(
         CommandHandler("search", search_movies)
+    )
+    application.add_handler(
+        CommandHandler("digest_subscribe", digest_subscribe)
+    )
+    application.add_handler(
+        CommandHandler("digest_unsubscribe", digest_unsubscribe)
     )
 
     # Upload Conversation

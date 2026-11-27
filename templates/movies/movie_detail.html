@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% load static humanize custom_filters %}
 
-{% block title %}{{ movie.title }} | MoviesHub{% endblock %}
+{% block title %}{{ movie.title }}{% endblock %}
+
+{% block meta_description %}{{ movie.overview|default:movie.description|truncatewords:25|striptags }}{% endblock %}
+{% block og_title %}{{ movie.title }} | MoviesHub{% endblock %}
+{% block og_type %}video.movie{% endblock %}
+{% block og_description %}{{ movie.overview|default:movie.description|truncatewords:30|striptags }}{% endblock %}
 
 {% block extra_meta %}
-<meta name="description" content="{{ movie.overview|default:movie.description|truncatewords:25|striptags }}">
-<meta property="og:title" content="{{ movie.title }} | MoviesHub">
-<meta property="og:description" content="{{ movie.overview|default:movie.description|truncatewords:30|striptags }}">
 {% if movie.poster %}<meta property="og:image" content="{{ movie.poster }}">{% endif %}
-<meta property="og:type" content="video.movie">
+<meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{% url 'movie_detail' movie.id %}">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% url 'movie_detail' movie.id %}">
 {% endblock %}
 
 {% block extra_css %}
@@ -275,6 +276,80 @@
         </div>
       </div>
 
+
+
+      <!-- ---------- Connected discovery ecosystem ---------- -->
+      <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+          <div>
+            <h5 class="mb-1"><i class="bi bi-stars"></i> Found an unknown scene?</h5>
+            <p class="text-muted mb-0 small">Use SceneSeek AI to identify a movie from a screenshot or short clip, then come back to MoviesHub to explore it.</p>
+          </div>
+          <a href="{{ sceneseek_url }}/" target="_blank" rel="noopener noreferrer"
+             class="btn btn-outline-primary flex-shrink-0">
+            <i class="bi bi-camera"></i> Identify This Movie Scene
+          </a>
+        </div>
+      </div>
+
+      <!-- ---------- Where to watch (official availability data) ---------- -->
+      <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-header bg-white py-3">
+          <h5 class="mb-0"><i class="bi bi-tv"></i> Where to Watch</h5>
+        </div>
+        <div class="card-body">
+          <p class="text-muted small mb-3">
+            Availability region: {{ watch_options.region }}. Provider availability can change by location and date.
+          </p>
+          {% if watch_options.has_provider_data %}
+            {% for offer in watch_options.offers %}
+              <div class="mb-3">
+                <strong>{{ offer.label }}</strong>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                  {% for provider in offer.providers %}
+                    <span class="badge text-bg-dark">{{ provider }}</span>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+            <a href="{{ watch_options.justwatch_url }}" target="_blank" rel="noopener noreferrer"
+               class="btn btn-sm btn-outline-secondary">View availability details</a>
+          {% else %}
+            <p class="mb-3">We couldn't confirm a provider listing for this title right now. Search the title on JustWatch to check current legal streaming, rental and purchase options.</p>
+            <a href="{{ watch_options.justwatch_url }}" target="_blank" rel="noopener noreferrer"
+               class="btn btn-sm btn-outline-primary">Check legal availability on JustWatch</a>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- ---------- Community rating ---------- -->
+      <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-header bg-white py-3">
+          <h5 class="mb-0"><i class="bi bi-star"></i> Community Rating</h5>
+        </div>
+        <div class="card-body">
+          <p class="mb-3">
+            {% if rating_average %}
+              <strong>{{ rating_average|floatformat:1 }}/10</strong>
+              <span class="text-muted">from {{ rating_count }} user rating{{ rating_count|pluralize }}</span>
+            {% else %}
+              <span class="text-muted">No community ratings yet.</span>
+            {% endif %}
+          </p>
+          {% if user.is_authenticated %}
+            <form method="post" action="{% url 'rate_movie' movie.id %}" class="d-flex flex-wrap align-items-center gap-2">
+              {% csrf_token %}
+              <label for="movie-score" class="form-label mb-0">Your rating (1–10)</label>
+              <input id="movie-score" class="form-control" style="max-width:110px" type="number"
+                     name="score" min="1" max="10" step="1" required
+                     value="{{ user_rating|default:8 }}">
+              <button class="btn btn-primary btn-sm" type="submit">Save rating</button>
+            </form>
+          {% else %}
+            <a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-outline-primary btn-sm">Sign in to rate this movie</a>
+          {% endif %}
+        </div>
+      </div>
 
       <!-- ---------- 3. MAIN ACTION BUTTONS ----------
            Watch Trailer  |  Download Movie

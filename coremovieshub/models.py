@@ -1,4 +1,5 @@
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
@@ -607,6 +608,70 @@ class WatchList(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.movie.title}"
+
+
+
+# =====================================================
+# USER MOVIE RATINGS
+# =====================================================
+
+class MovieRating(models.Model):
+    """A signed-in user's 1–10 rating for a MoviesHub title."""
+
+    user = models.ForeignKey(
+        CustomUser,
+        on_delete=models.CASCADE,
+        related_name="movie_ratings",
+    )
+    movie = models.ForeignKey(
+        TelegramMovie,
+        on_delete=models.CASCADE,
+        related_name="user_ratings",
+    )
+    score = models.PositiveSmallIntegerField(
+        validators=[
+            MinValueValidator(1),
+            MaxValueValidator(10),
+        ],
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "movie"],
+                name="unique_user_movie_rating",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(score__gte=1) & models.Q(score__lte=10),
+                name="movie_rating_score_1_10",
+            ),
+        ]
+        indexes = [models.Index(fields=["movie", "score"], name="coremoviesh_movie__0a6c7e_idx")]
+
+    def __str__(self):
+        return f"{self.user.username}: {self.movie.title} ({self.score}/10)"
+
+
+# =====================================================
+# WEEKLY TELEGRAM DIGEST SUBSCRIPTIONS
+# =====================================================
+
+class TelegramDigestSubscription(models.Model):
+    """Private Telegram chats that explicitly opted in to weekly digests."""
+
+    chat_id = models.BigIntegerField(unique=True)
+    username = models.CharField(max_length=255, blank=True, default="")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["is_active", "updated_at"], name="coremoviesh_is_acti_0e771d_idx")]
+
+    def __str__(self):
+        state = "active" if self.is_active else "unsubscribed"
+        return f"{self.chat_id} ({state})"
 
 
 # =====================================================

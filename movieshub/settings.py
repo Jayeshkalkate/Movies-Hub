@@ -28,6 +28,19 @@ logger.debug("Loaded environment from %s", BASE_DIR / ".env")
 
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 
+# Sentry is opt-in: deployments without SENTRY_DSN remain fully functional.
+SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+if SENTRY_DSN:
+    import sentry_sdk
+    from sentry_sdk.integrations.django import DjangoIntegration
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        integrations=[DjangoIntegration()],
+        traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.05")),
+        send_default_pii=False,
+    )
+
 
 # ============================================================
 # SECURITY
@@ -68,6 +81,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
+    "django.contrib.sitemaps",
 
     # Third-party
     "storages",
@@ -357,6 +371,12 @@ BASE_URL = os.getenv(
     "BASE_URL",
     "https://movies-hub-6dhp.onrender.com",
 ).rstrip("/")
+
+SCENESEEK_BASE_URL = os.getenv(
+    "SCENESEEK_BASE_URL",
+    "https://sceneseek.onrender.com",
+).rstrip("/")
+WATCH_PROVIDER_REGION = os.getenv("WATCH_PROVIDER_REGION", "IN").strip().upper() or "IN"
 
 
 # ============================================================

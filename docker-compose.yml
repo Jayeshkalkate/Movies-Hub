@@ -1,0 +1,26 @@
+services:
+  movieshub:
+    build: .
+    container_name: movieshub
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DEBUG: "true"
+      SECRET_KEY: "local-development-only-change-me"
+      BASE_URL: "http://localhost:8000"
+      SCENESEEK_BASE_URL: "https://sceneseek.onrender.com"
+      WATCH_PROVIDER_REGION: "IN"
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+      - movieshub_media:/app/media
+      - movieshub_data:/app/data
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py runserver 0.0.0.0:8000"
+
+volumes:
+  movieshub_media:
+  movieshub_data:

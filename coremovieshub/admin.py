@@ -14,6 +14,8 @@ from .models import (
     TMDBMovie,
     CinematicUniverse,
     UniverseMembership,
+    MovieRating,
+    TelegramDigestSubscription,
 )
 
 admin.site.register(CustomUser, UserAdmin)
@@ -346,3 +348,18 @@ class UniverseMembershipAdmin(admin.ModelAdmin):
     @admin.display(boolean=True, description="Linked")
     def is_available(self, obj):
         return obj.movie_id is not None
+
+@admin.register(MovieRating)
+class MovieRatingAdmin(admin.ModelAdmin):
+    list_display = ("user", "movie", "score", "updated_at")
+    list_filter = ("score", "updated_at")
+    search_fields = ("user__username", "movie__title")
+    readonly_fields = ("updated_at",)
+
+
+@admin.register(TelegramDigestSubscription)
+class TelegramDigestSubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("chat_id", "username", "is_active", "updated_at")
+    list_filter = ("is_active", "updated_at")
+    search_fields = ("chat_id", "username")
+    readonly_fields = ("created_at", "updated_at")

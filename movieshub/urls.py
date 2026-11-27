@@ -15,8 +15,19 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
+from django.contrib.sitemaps.views import sitemap
 from django.urls import include, path
 from django.views.generic import TemplateView
+
+
+from coremovieshub.seo import robots_txt
+from coremovieshub.sitemaps import MovieSitemap, StaticViewSitemap, UniverseSitemap
+
+SITEMAPS = {
+    "static": StaticViewSitemap,
+    "movies": MovieSitemap,
+    "universes": UniverseSitemap,
+}
 
 # ============================================================
 # ERROR HANDLERS
@@ -33,6 +44,8 @@ handler500 = "django.views.defaults.server_error"
 # URL PATTERNS
 # ============================================================
 urlpatterns = [
+    path("sitemap.xml", sitemap, {"sitemaps": SITEMAPS}, name="django.contrib.sitemaps.views.sitemap"),
+    path("robots.txt", robots_txt, name="robots_txt"),
     
     path(
         "googleb2111897b41dceb9.html",

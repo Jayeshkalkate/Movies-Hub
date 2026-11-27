@@ -1,0 +1,8 @@
+"""Public view exports. Implementation is split by feature domain."""
+from .telegram import telegram_webhook, get_telegram_app
+from .movies import movie_detail, remove_from_watchlist, rate_movie, personalized_recommendations, my_watchlist, website_download, video_list, download_movie, add_to_watchlist, search_movies, category_movies, watch_movie
+from .accounts import edit_profile, register, profile
+from .verification import verification_expired, verify_telegram, join_channel, check_verification
+from .admin import movie_management, add_category, delete_movie, upload_movie, edit_movie, admin_dashboard
+from .pages import healthz, contact, about, home
+from .multiverse import multiverse_detail, multiverse_list

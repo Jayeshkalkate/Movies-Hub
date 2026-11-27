@@ -28,6 +28,7 @@ from coremovieshub.models import (
     Category,
     TelegramChannel,
     TelegramMovie,
+    TelegramDigestSubscription,
 )
 from coremovieshub.telegram_utils import check_telegram_membership
 from coremovieshub.services.universe_linker import auto_link_movie
@@ -94,6 +95,54 @@ ADMIN_IDS = {
 }
 UPLOAD_STATES = range(5)  # TITLE, CATEGORY_STATE, YEAR, QUALITY, UPLOAD
 TITLE, CATEGORY_STATE, YEAR, QUALITY, UPLOAD = UPLOAD_STATES
+
+
+
+
+# ------------------- Weekly discovery digest -------------------
+
+@sync_to_async
+def _set_digest_subscription(chat_id: int, username: str, active: bool):
+    subscription, _ = TelegramDigestSubscription.objects.update_or_create(
+        chat_id=chat_id,
+        defaults={"username": username or "", "is_active": active},
+    )
+    return subscription
+
+
+async def digest_subscribe(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Opt a user in to one weekly MoviesHub discovery message."""
+    chat = update.effective_chat
+    user = update.effective_user
+    message = update.effective_message
+    if not chat or not message:
+        return
+    if str(getattr(chat, "type", "")).lower() != "private":
+        await message.reply_text("Please subscribe in a private chat with @MoviesHubBot.")
+        return
+
+    await _set_digest_subscription(chat.id, getattr(user, "username", "") or "", True)
+    await message.reply_text(
+        "✅ You’re subscribed to the weekly MoviesHub discovery digest. "
+        "It contains movie discovery links and legal availability searches. "
+        "Send /digest_unsubscribe any time to stop."
+    )
+
+
+async def digest_unsubscribe(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Opt out of weekly MoviesHub messages."""
+    chat = update.effective_chat
+    message = update.effective_message
+    if not chat or not message:
+        return
+    if str(getattr(chat, "type", "")).lower() != "private":
+        await message.reply_text("Manage your digest subscription in a private chat.")
+        return
+
+    await sync_to_async(
+        TelegramDigestSubscription.objects.filter(chat_id=chat.id).update
+    )(is_active=False)
+    await message.reply_text("You’re unsubscribed from the weekly MoviesHub digest.")
 
 
 # ------------------- Helper Functions -------------------
@@ -238,7 +287,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "2️⃣ Login\n"
             "3️⃣ Verify Telegram\n"
             "4️⃣ Join required channels\n"
-            "5️⃣ Start watching movies",
+            "5️⃣ Start exploring MoviesHub\n\n"
+            "Subscribe to the weekly discovery digest with /digest_subscribe.\n"
+            "Stop it any time with /digest_unsubscribe.",
             reply_markup=InlineKeyboardMarkup(keyboard),
         )
         return

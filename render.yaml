@@ -18,6 +18,18 @@ services:
         value: movies-hub-6dhp.onrender.com
       - key: BASE_URL
         value: https://movies-hub-6dhp.onrender.com
+      - key: SCENESEEK_BASE_URL
+        value: https://sceneseek.onrender.com
+      - key: WATCH_PROVIDER_REGION
+        value: IN
+      - key: SENTRY_DSN
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_SECRET
+        sync: false
+      - key: TMDB_API_KEY
+        sync: false
 
   # Free static site (never sleeps): shows "Application loading" and wakes the Django service.
   - type: web
@@ -28,6 +40,33 @@ services:
 
 # `databases` must be a top-level key in a Render Blueprint (it was nested under the service).
 # Note: Render's free PostgreSQL expires after 30 days; use an external free DB (e.g. Neon) for permanent data.
+  - type: cron
+    name: movieshub-weekly-digest
+    runtime: python
+    plan: starter
+    schedule: "0 9 * * 1"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python manage.py migrate --noinput && python manage.py send_weekly_digest
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: movieshub-db
+          property: connectionString
+      - key: SECRET_KEY
+        sync: false
+      - key: DEBUG
+        value: "false"
+      - key: BASE_URL
+        value: https://movies-hub-6dhp.onrender.com
+      - key: WATCH_PROVIDER_REGION
+        value: IN
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TMDB_API_KEY
+        sync: false
+      - key: TELEGRAM_SECRET
+        sync: false
+
 databases:
   - name: movieshub-db
     databaseName: movieshub

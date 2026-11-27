@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Recommended for You{% endblock %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+  <div class="mb-4">
+    <span class="text-uppercase text-muted small">Personal discovery</span>
+    <h1 class="display-6 fw-bold">Recommended for You</h1>
+    <p class="text-muted">Suggestions ranked from your watchlist and ratings, using shared genres, categories, language and content type.</p>
+  </div>
+
+  {% if recommendations %}
+    <div class="row g-4">
+      {% for movie in recommendations %}
+        <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+          <div class="card h-100 shadow-sm border-0 rounded-4 overflow-hidden">
+            {% if movie.poster %}
+              <img src="{{ movie.poster }}" class="card-img-top" alt="{{ movie.title }}" loading="lazy" style="height:280px;object-fit:cover;">
+            {% else %}
+              <img src="{% static 'images/no-poster.jpg' %}" class="card-img-top" alt="No poster" loading="lazy" style="height:280px;object-fit:cover;">
+            {% endif %}
+            <div class="card-body d-flex flex-column">
+              <h5 class="card-title">{{ movie.title }}</h5>
+              <p class="small text-muted flex-grow-1">{{ movie.overview|default:movie.description|truncatewords:18 }}</p>
+              <div class="d-flex gap-2 mb-3">
+                {% if movie.year %}<span class="badge text-bg-secondary">{{ movie.year }}</span>{% endif %}
+                {% if movie.genres %}<span class="badge text-bg-info">{{ movie.genres|truncatechars:24 }}</span>{% endif %}
+              </div>
+              <a href="{% url 'movie_detail' movie.id %}" class="btn btn-outline-primary btn-sm w-100">Explore title</a>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="alert alert-info rounded-4">
+      <h5>Build your taste profile</h5>
+      <p class="mb-2">Add a few titles to your watchlist or rate movies. MoviesHub will use those preferences to personalise suggestions.</p>
+      <a href="{% url 'video_list' %}" class="btn btn-primary">Explore movies</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
