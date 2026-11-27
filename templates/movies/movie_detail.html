@@ -109,6 +109,214 @@
     background: rgba(34,197,94,0.85);
     border-color: rgba(34,197,94,1);
   }
+
+
+  /* ================================================================
+     MOVIE DETAIL · THEME-AWARE LEGIBILITY AND MOTION
+     The detail page uses semantic surface/text tokens so headings,
+     labels, tables and actions remain readable in both themes.
+     ================================================================ */
+  html:not(.dark-mode) .movie-detail-page {
+    --detail-surface: #ffffff;
+    --detail-surface-soft: #f4f6fa;
+    --detail-text: #172033;
+    --detail-muted: #526174;
+    --detail-border: rgba(23, 32, 51, .12);
+    --detail-accent: #c91d2b;
+    color: var(--detail-text);
+  }
+  html.dark-mode .movie-detail-page {
+    --detail-surface: #171a23;
+    --detail-surface-soft: #11141c;
+    --detail-text: #f2f5fb;
+    --detail-muted: #bac4d4;
+    --detail-border: rgba(190, 203, 225, .15);
+    --detail-accent: #ff6875;
+    color: var(--detail-text);
+  }
+  .movie-detail-page .card {
+    background: var(--detail-surface) !important;
+    color: var(--detail-text) !important;
+    border: 1px solid var(--detail-border) !important;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, .07);
+    overflow: hidden;
+  }
+  html.dark-mode .movie-detail-page .card {
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .24);
+  }
+  .movie-detail-page .card-header,
+  .movie-detail-page .mh-detail-card-header {
+    display: flex;
+    align-items: center;
+    min-height: 58px;
+    background: var(--detail-surface-soft) !important;
+    color: var(--detail-text) !important;
+    border-bottom: 1px solid var(--detail-border) !important;
+    border-radius: 0 !important;
+    padding: .9rem 1.15rem !important;
+  }
+  .movie-detail-page .card-header h5,
+  .movie-detail-page .card-header h4,
+  .movie-detail-page .card-body h5,
+  .movie-detail-page .card-body h4 {
+    color: var(--detail-text) !important;
+    font-weight: 750;
+    letter-spacing: -.01em;
+  }
+  .movie-detail-page .card-header h5 i,
+  .movie-detail-page .card-header h4 i {
+    color: var(--detail-accent) !important;
+    margin-right: .35rem;
+  }
+  .movie-detail-page .card-body,
+  .movie-detail-page .card-body p,
+  .movie-detail-page .card-body li,
+  .movie-detail-page .card-body label,
+  .movie-detail-page .card-body strong {
+    color: var(--detail-text);
+  }
+  .movie-detail-page .text-muted,
+  .movie-detail-page small.text-muted,
+  .movie-detail-page .card-body .text-muted,
+  .movie-detail-page .card-body span.text-muted {
+    color: var(--detail-muted) !important;
+  }
+  .movie-detail-page .text-dark,
+  .movie-detail-page .text-body {
+    color: var(--detail-text) !important;
+  }
+  .movie-detail-page .mh-detail-card-header .text-muted {
+    color: var(--detail-muted) !important;
+  }
+  .movie-detail-page .mh-provider-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: .35rem .7rem;
+    border-radius: 999px;
+    background: rgba(229, 9, 20, .09);
+    border: 1px solid rgba(229, 9, 20, .22);
+    color: var(--detail-text) !important;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .01em;
+  }
+  .movie-detail-page .mh-rating-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .45rem;
+    color: var(--detail-muted) !important;
+  }
+  .movie-detail-page .mh-rating-summary .mh-rating-value {
+    display: inline-flex;
+    align-items: center;
+    min-height: 42px;
+    padding: .35rem .8rem;
+    border-radius: 12px;
+    background: rgba(245, 158, 11, .14);
+    border: 1px solid rgba(245, 158, 11, .3);
+    color: #b77906 !important;
+    font-size: 1.05rem;
+    font-weight: 850;
+  }
+  html.dark-mode .movie-detail-page .mh-rating-summary .mh-rating-value {
+    color: #ffd166 !important;
+    background: rgba(245, 158, 11, .12);
+    border-color: rgba(245, 158, 11, .3);
+  }
+  .movie-detail-page .mh-details-table {
+    --bs-table-bg: transparent;
+    --bs-table-color: var(--detail-text);
+    --bs-table-border-color: var(--detail-border);
+    color: var(--detail-text) !important;
+    margin-bottom: 0;
+  }
+  .movie-detail-page .mh-details-table > tbody > tr > th,
+  .movie-detail-page .mh-details-table > tbody > tr > td {
+    color: var(--detail-text) !important;
+    background: transparent !important;
+    border-bottom: 1px solid var(--detail-border);
+    padding: .78rem .5rem;
+    vertical-align: middle;
+  }
+  .movie-detail-page .mh-details-table > tbody > tr:last-child > th,
+  .movie-detail-page .mh-details-table > tbody > tr:last-child > td {
+    border-bottom: 0;
+  }
+  .movie-detail-page .mh-details-table th {
+    color: var(--detail-muted) !important;
+    font-weight: 750;
+  }
+  .movie-detail-page .mh-details-table td {
+    overflow-wrap: anywhere;
+    font-weight: 550;
+  }
+  .movie-detail-page .mh-details-table > tbody > tr {
+    transition: background-color .2s ease;
+  }
+  .movie-detail-page .mh-details-table > tbody > tr:hover {
+    background: rgba(229, 9, 20, .045);
+  }
+  .movie-detail-page .card-body > p { line-height: 1.72; }
+  .movie-detail-page .mh-detail-actions {
+    background: var(--detail-surface-soft) !important;
+  }
+  .movie-detail-page .mh-detail-actions .card-body {
+    background: transparent !important;
+  }
+  .movie-detail-page .form-label {
+    color: var(--detail-text) !important;
+    font-weight: 650;
+  }
+  .movie-detail-page .form-control {
+    color: var(--detail-text);
+    border-color: var(--detail-border);
+    background: var(--detail-surface);
+  }
+  .movie-detail-page .mh-recommendation-title {
+    color: var(--detail-text) !important;
+    font-weight: 700;
+  }
+  .movie-detail-page .card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(229, 9, 20, .3) !important;
+  }
+  .movie-detail-page .card .btn,
+  .movie-detail-page .card .mh-provider-chip,
+  .movie-detail-page .card .badge {
+    transition: transform .22s ease, box-shadow .22s ease, background-color .22s ease;
+  }
+  .movie-detail-page .card .btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(229, 9, 20, .14);
+  }
+  .movie-detail-page > .row > div > .card,
+  .movie-detail-page > .row > div > .alert,
+  .movie-detail-page > .mt-5 {
+    animation: mh-detail-enter .55s cubic-bezier(.2,.75,.25,1) both;
+  }
+  .movie-detail-page > .row > div > .card:nth-of-type(2) { animation-delay: .06s; }
+  .movie-detail-page > .row > div > .card:nth-of-type(3) { animation-delay: .12s; }
+  .movie-detail-page > .row > div > .card:nth-of-type(4) { animation-delay: .18s; }
+  @keyframes mh-detail-enter {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @media (max-width: 767.98px) {
+    .movie-detail-page .card-header,
+    .movie-detail-page .mh-detail-card-header { padding: .8rem .95rem !important; }
+    .movie-detail-page .mh-details-table > tbody > tr > th,
+    .movie-detail-page .mh-details-table > tbody > tr > td { padding: .66rem .35rem; font-size: .92rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .movie-detail-page > .row > div > .card,
+    .movie-detail-page > .row > div > .alert,
+    .movie-detail-page > .mt-5 { animation: none !important; }
+    .movie-detail-page .card,
+    .movie-detail-page .card .btn { transition: none !important; }
+  }
+
 </style>
 {% endblock %}
 
@@ -210,7 +418,7 @@
 <!-- ============================================================
      MAIN BODY
      ============================================================ -->
-<div class="container mt-4">
+<div class="container mt-4 movie-detail-page">
   <div class="row">
 
     <!-- ============================================================
@@ -262,7 +470,7 @@
 
       <!-- ---------- 2. MOVIE INFORMATION & DESCRIPTION ---------- -->
       <div class="card shadow-sm border-0 rounded-4 mb-4">
-        <div class="card-header bg-white py-3">
+        <div class="card-header mh-detail-card-header py-3">
           <h5 class="mb-0"><i class="bi bi-info-circle"></i> Overview</h5>
         </div>
         <div class="card-body">
@@ -294,7 +502,7 @@
 
       <!-- ---------- Where to watch (official availability data) ---------- -->
       <div class="card shadow-sm border-0 rounded-4 mb-4">
-        <div class="card-header bg-white py-3">
+        <div class="card-header mh-detail-card-header py-3">
           <h5 class="mb-0"><i class="bi bi-tv"></i> Where to Watch</h5>
         </div>
         <div class="card-body">
@@ -307,7 +515,7 @@
                 <strong>{{ offer.label }}</strong>
                 <div class="d-flex flex-wrap gap-2 mt-2">
                   {% for provider in offer.providers %}
-                    <span class="badge text-bg-dark">{{ provider }}</span>
+                    <span class="mh-provider-chip">{{ provider }}</span>
                   {% endfor %}
                 </div>
               </div>
@@ -324,13 +532,13 @@
 
       <!-- ---------- Community rating ---------- -->
       <div class="card shadow-sm border-0 rounded-4 mb-4">
-        <div class="card-header bg-white py-3">
+        <div class="card-header mh-detail-card-header py-3">
           <h5 class="mb-0"><i class="bi bi-star"></i> Community Rating</h5>
         </div>
         <div class="card-body">
-          <p class="mb-3">
+          <p class="mb-3 mh-rating-summary">
             {% if rating_average %}
-              <strong>{{ rating_average|floatformat:1 }}/10</strong>
+              <strong class="mh-rating-value">{{ rating_average|floatformat:1 }}/10</strong>
               <span class="text-muted">from {{ rating_count }} user rating{{ rating_count|pluralize }}</span>
             {% else %}
               <span class="text-muted">No community ratings yet.</span>
@@ -359,7 +567,7 @@
              * Download Movie → pulls the Telegram-shared content
       -->
       {% if is_verified %}
-        <div class="card shadow-sm border-0 rounded-4 bg-light mb-4">
+        <div class="card shadow-sm border-0 rounded-4 mh-detail-actions mb-4">
           <div class="card-body">
 
             <div class="row g-3">
@@ -447,11 +655,11 @@
 
       <!-- Details table -->
       <div class="card shadow-sm border-0 rounded-4 mb-4">
-        <div class="card-header bg-white py-3">
+        <div class="card-header mh-detail-card-header py-3">
           <h5 class="mb-0"><i class="bi bi-card-list"></i> Movie Details</h5>
         </div>
         <div class="card-body">
-          <table class="table table-borderless mb-0">
+          <table class="table table-borderless mb-0 mh-details-table">
             <tbody>
               <tr>
                 <th style="width: 35%;">Title</th>
@@ -537,7 +745,7 @@
       <!-- Tags -->
       {% if movie.tags %}
       <div class="card shadow-sm border-0 rounded-4 mb-4">
-        <div class="card-header bg-white py-3">
+        <div class="card-header mh-detail-card-header py-3">
           <h5 class="mb-0"><i class="bi bi-tags"></i> Tags</h5>
         </div>
         <div class="card-body">
@@ -574,7 +782,7 @@
                      style="aspect-ratio: 2/3; object-fit: cover;">
               {% endif %}
               <div class="card-body p-2">
-                <p class="card-title small text-dark mb-0 text-truncate">{{ rec.title }}</p>
+                <p class="card-title small mh-recommendation-title mb-0 text-truncate">{{ rec.title }}</p>
                 {% if rec.year %}
                   <p class="text-muted small mb-0">{{ rec.year }}</p>
                 {% endif %}
