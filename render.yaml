@@ -3,7 +3,7 @@ services:
     name: movieshub
     runtime: python
     buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput
-    startCommand: gunicorn movieshub.wsgi:application
+    startCommand: python manage.py migrate --noinput && exec gunicorn movieshub.wsgi:application --workers 2 --timeout 90
     healthCheckPath: /healthz/
     envVars:
       - key: DATABASE_URL

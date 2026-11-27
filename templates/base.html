@@ -1320,6 +1320,34 @@
         }
         .mh-btn-ghost:hover { background: rgba(255,255,255,.2); transform: translateY(-2px); color: #fff; }
 
+        /* ── Global page loader ───────────────────────────────────────── */
+        .mh-page-loader {
+            position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
+            background: radial-gradient(circle at 50% 42%, rgba(229, 9, 20, .13), transparent 34%),
+                        var(--bg-primary, #09090d);
+            opacity: 1; visibility: visible; pointer-events: all;
+            transition: opacity .38s ease, visibility .38s ease;
+        }
+        .mh-page-loader.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+        .mh-page-loader__content { display: grid; justify-items: center; gap: 1rem; padding: 2rem; text-align: center; }
+        .mh-page-loader__mark {
+            width: 74px; height: 74px; object-fit: contain;
+            filter: drop-shadow(0 0 22px rgba(229, 9, 20, .4));
+            animation: mh-loader-pulse 1.5s ease-in-out infinite;
+        }
+        .mh-page-loader__ring {
+            width: 48px; height: 48px; border-radius: 50%;
+            border: 3px solid rgba(229, 9, 20, .18); border-top-color: var(--accent, #e50914);
+            border-right-color: rgba(229, 9, 20, .55); animation: mh-loader-spin .78s linear infinite;
+        }
+        .mh-page-loader__title { color: var(--text-white, #fff); font-size: .92rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+        .mh-page-loader__caption { color: var(--text-muted, #94a3b8); font-size: .78rem; }
+        .mh-page-loader__track { width: min(190px, 58vw); height: 3px; overflow: hidden; border-radius: 99px; background: rgba(148, 163, 184, .2); }
+        .mh-page-loader__bar { width: 38%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #e50914, #ff6870); animation: mh-loader-progress 1.25s ease-in-out infinite; }
+        @keyframes mh-loader-spin { to { transform: rotate(360deg); } }
+        @keyframes mh-loader-pulse { 0%, 100% { transform: translateY(0) scale(1); opacity: .92; } 50% { transform: translateY(-4px) scale(1.055); opacity: 1; } }
+        @keyframes mh-loader-progress { 0% { transform: translateX(-115%); } 100% { transform: translateX(310%); } }
+
         /* ── Shared-element page transition ───────────────────────────── */
         .mh-transition {
             position: fixed; z-index: 9998; border-radius: var(--mh-radius);
@@ -1546,15 +1574,26 @@
         }
         @media (prefers-reduced-motion: reduce) {
             body, .mh-showcase-poster, .mh-showcase__glow, .mh-showcase__floating-note,
-            .mh-hero__showcase, .mh-rail__item:nth-child(-n+6) { animation: none !important; }
+            .mh-hero__showcase, .mh-rail__item:nth-child(-n+6),
+            .mh-page-loader__mark, .mh-page-loader__ring, .mh-page-loader__bar { animation: none !important; }
             .mh-showcase-poster { translate: none !important; }
-            .mh-card__media img, .btn, .page-link { transition: none !important; }
+            .mh-card__media img, .btn, .page-link, .mh-page-loader { transition: none !important; }
         }
     </style>
 
 </head>
 
 <body>
+
+    <div class="mh-page-loader" id="mhPageLoader" role="status" aria-live="polite" aria-label="Loading MoviesHub">
+        <div class="mh-page-loader__content">
+            <img class="mh-page-loader__mark" src="{% static 'images/movieshublogo.png' %}" alt="" width="74" height="74" fetchpriority="high">
+            <div class="mh-page-loader__ring" aria-hidden="true"></div>
+            <div class="mh-page-loader__title">MoviesHub</div>
+            <div class="mh-page-loader__caption">Preparing your movie experience</div>
+            <div class="mh-page-loader__track" aria-hidden="true"><div class="mh-page-loader__bar"></div></div>
+        </div>
+    </div>
 
     <!-- ============================== HEADER ============================== -->
     <header class="header" role="banner">
@@ -2045,6 +2084,55 @@
         "use strict";
         var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+        /* ── 0. Initial + navigation page loader ─────────────────────── */
+        function initPageLoader() {
+            var loader = document.getElementById("mhPageLoader");
+            if (!loader) return;
+            var releaseTimer = null;
+            function hide() {
+                loader.classList.add("is-hidden");
+                loader.setAttribute("aria-hidden", "true");
+            }
+            function show() {
+                if (reduced) return;
+                loader.classList.remove("is-hidden");
+                loader.setAttribute("aria-hidden", "false");
+            }
+            if (document.readyState === "complete") {
+                releaseTimer = window.setTimeout(hide, 140);
+            } else {
+                window.addEventListener("load", function () {
+                    releaseTimer = window.setTimeout(hide, 140);
+                }, { once: true });
+                window.setTimeout(hide, 6500);
+            }
+            document.addEventListener("click", function (event) {
+                var link = event.target.closest && event.target.closest("a[href]");
+                if (!link || event.defaultPrevented || event.button !== 0 ||
+                    event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+                    link.target === "_blank" || link.hasAttribute("download") ||
+                    link.hasAttribute("data-no-page-loader")) return;
+                var href = link.getAttribute("href");
+                if (!href || href.charAt(0) === "#" || /^(mailto:|tel:|javascript:)/i.test(href)) return;
+                try {
+                    var destination = new URL(link.href, window.location.href);
+                    if (destination.origin !== window.location.origin) return;
+                    if (destination.pathname === window.location.pathname &&
+                        destination.search === window.location.search && destination.hash) return;
+                    show();
+                } catch (error) { /* Ignore malformed links. */ }
+            });
+            document.addEventListener("submit", function (event) {
+                var form = event.target;
+                if (!form || form.target === "_blank" || form.hasAttribute("data-no-page-loader")) return;
+                show();
+            });
+            window.addEventListener("pageshow", function () {
+                if (releaseTimer) window.clearTimeout(releaseTimer);
+                hide();
+            });
+        }
+
         /* ── 1. Skeleton → content reveal ───────────────────────────── */
         function revealSkeletons() {
             document.querySelectorAll("[data-mh-load]").forEach(function (host, i) {
@@ -2208,6 +2296,7 @@
         }
 
         function boot() {
+            initPageLoader();
             revealSkeletons(); initReveal(); initRails();
             initSearch(); initTransition();
         }

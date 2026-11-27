@@ -31,7 +31,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
-from django.db import OperationalError
+from django.db import DatabaseError, OperationalError
 from django.db.models import F, Q, Prefetch, Avg, Count
 from django.http import (
     HttpResponseRedirect,
@@ -84,6 +84,30 @@ logger = logging.getLogger(__name__)
 
 
 
+def _load_movie_rating_context(movie, user):
+    """Load optional rating data without taking down movie detail pages.
+
+    A deployment with unapplied migrations or a restored database with schema
+    drift may not have the MovieRating table. The repair migration and startup
+    migrate command fix the schema; this fallback keeps browsing available.
+    """
+    try:
+        summary = MovieRating.objects.filter(movie=movie).aggregate(
+            average=Avg("score"), count=Count("id")
+        )
+        user_rating = None
+        if getattr(user, "is_authenticated", False):
+            user_rating = MovieRating.objects.filter(
+                user=user, movie=movie
+            ).values_list("score", flat=True).first()
+        return summary, user_rating
+    except DatabaseError:
+        logger.exception(
+            "MovieRating table is unavailable. Run `python manage.py migrate --noinput`."
+        )
+        return {"average": None, "count": 0}, None
+
+
 def movie_detail(request, movie_id):
     """
     Movie detail page.
@@ -130,14 +154,7 @@ def movie_detail(request, movie_id):
             "has_provider_data": False,
         }
 
-    rating_summary = MovieRating.objects.filter(movie=movie).aggregate(
-        average=Avg("score"), count=Count("id")
-    )
-    user_rating = None
-    if request.user.is_authenticated:
-        user_rating = MovieRating.objects.filter(
-            user=request.user, movie=movie
-        ).values_list("score", flat=True).first()
+    rating_summary, user_rating = _load_movie_rating_context(movie, request.user)
 
     # Trailer — movie's own field wins, TMDB is fallback.
     trailer_url = _resolve_trailer_url(movie)
@@ -539,9 +556,17 @@ def rate_movie(request, movie_id):
         messages.error(request, "Ratings must be between 1 and 10.")
         return redirect("movie_detail", movie_id=movie.pk)
 
-    MovieRating.objects.update_or_create(
-        user=request.user, movie=movie, defaults={"score": score}
-    )
+    try:
+        MovieRating.objects.update_or_create(
+            user=request.user, movie=movie, defaults={"score": score}
+        )
+    except DatabaseError:
+        logger.exception("Could not save movie rating because the rating table is unavailable.")
+        messages.warning(
+            request,
+            "Ratings are temporarily unavailable while the database is being updated. Please try again shortly.",
+        )
+        return redirect("movie_detail", movie_id=movie.pk)
     messages.success(request, "Your rating has been saved.")
     return redirect("movie_detail", movie_id=movie.pk)
 
