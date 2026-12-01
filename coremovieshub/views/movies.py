@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import timedelta
 
 import requests
@@ -221,11 +222,11 @@ def my_watchlist(request):
 @login_required
 def website_download(request, movie_id):
     """
-    Stream a file ≤ 2 GB from Telegram's servers through our server.
+    Stream a file ≤ 20 MB (Bot API limit) from Telegram's servers through our server.
 
     Falls back gracefully:
       * no bot `file_id` (e.g. a backfilled title) → Telegram post
-      * file > 2 GB                                → Telegram post
+      * file > 20 MB                               → Telegram post
     """
     movie = get_object_or_404(TelegramMovie, id=movie_id)
 
@@ -242,44 +243,74 @@ def website_download(request, movie_id):
             return HttpResponseRedirect(movie.telegram_message_link)
         messages.warning(
             request,
-            "This file is larger than 2 GB and can only be downloaded via Telegram.",
+            "This file is too large to download here and can only be downloaded via Telegram.",
         )
         return redirect("movie_detail", movie_id=movie.id)
 
     try:
-        bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
-        telegram_file = async_to_sync(bot.get_file)(movie.telegram_file_id)
-
-        download_url = (
-            f"https://api.telegram.org/file/bot"
-            f"{settings.TELEGRAM_BOT_TOKEN}/"
-            f"{telegram_file.file_path}"
+        # Plain HTTPS call instead of async_to_sync(Bot.get_file): avoids
+        # "Event loop is closed" errors when Gunicorn threads are reused.
+        token = settings.TELEGRAM_BOT_TOKEN
+        meta = requests.get(
+            f"https://api.telegram.org/bot{token}/getFile",
+            params={"file_id": movie.telegram_file_id},
+            timeout=15,
         )
+        meta_json = meta.json() if meta.content else {}
+        file_path = (meta_json.get("result") or {}).get("file_path")
+        if not meta_json.get("ok") or not file_path:
+            # Typically "file is too big" (Bot API limit is 20 MB) or a stale file_id.
+            logger.warning(
+                "Telegram getFile unavailable for movie %s: %s",
+                movie.id, meta_json.get("description", "no file_path"),
+            )
+            if movie.telegram_message_link:
+                return HttpResponseRedirect(movie.telegram_message_link)
+            messages.error(request, "Download file is not available.")
+            return redirect("movie_detail", movie_id=movie.id)
 
-        upstream = requests.get(download_url, stream=True, timeout=30)
+        upstream = requests.get(
+            f"https://api.telegram.org/file/bot{token}/{file_path}",
+            stream=True,
+            timeout=30,
+        )
         upstream.raise_for_status()
 
         # Safe filename — strip anything the browser would choke on
         safe_title = "".join(
             c if c.isalnum() or c in " ._-" else "_" for c in movie.title
         ).strip() or "movie"
+        extension = os.path.splitext(file_path)[1] or ".mp4"
+
+        def _stream():
+            try:
+                yield from upstream.iter_content(chunk_size=64 * 1024)
+            finally:
+                upstream.close()
 
         response = StreamingHttpResponse(
-            upstream.iter_content(chunk_size=64 * 1024),
+            _stream(),
             content_type="application/octet-stream",
         )
-        response["Content-Disposition"] = f'attachment; filename="{safe_title}.mp4"'
+        if upstream.headers.get("Content-Length"):
+            response["Content-Length"] = upstream.headers["Content-Length"]
+        response["Content-Disposition"] = f'attachment; filename="{safe_title}{extension}"'
         response["X-Accel-Buffering"] = "no"  # nginx-friendly
 
-        # Count the download (best-effort; ignore failure)
-        TelegramMovie.objects.filter(id=movie.id).update(
-            downloads=F("downloads") + 1
-        )
+        # Count the download (best-effort; never break the download itself)
+        try:
+            TelegramMovie.objects.filter(id=movie.id).update(
+                downloads=F("downloads") + 1
+            )
+        except DatabaseError:
+            logger.warning("Could not increment download counter for movie %s", movie.id)
 
         return response
 
     except requests.exceptions.RequestException as exc:
         logger.warning("Telegram download request failed (%s): %s", type(exc).__name__, sanitize_external_error(exc, limit=500))
+        if movie.telegram_message_link:
+            return HttpResponseRedirect(movie.telegram_message_link)
         messages.error(request, "Download failed. Please try again later.")
         return redirect("movie_detail", movie_id=movie.id)
     except Exception as exc:  # noqa: BLE001
@@ -336,7 +367,7 @@ def download_movie(request, movie_id):
 
     Priority:
       1. Stream the real Telegram file through our server, when a bot
-         `file_id` exists and the file is <= 2 GB.
+         `file_id` exists and the file is <= 20 MB.
       2. Otherwise hand off directly to the movie's Telegram message
          link — that link opens the *specific post*, not the group
          search page, so no browsing is required.

@@ -31,7 +31,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
-from django.db import OperationalError
+from django.db import DatabaseError
 from django.db.models import F, Q, Prefetch, Avg, Count
 from django.http import (
     HttpResponseRedirect,
@@ -118,7 +118,7 @@ def contact(request):
             send_mail(
                 subject=f"MoviesHub Contact: {subject}",
                 message=full_message,
-                from_email=settings.EMAIL_HOST_USER,
+                from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[recipient],
                 fail_silently=False,
             )
@@ -150,6 +150,19 @@ def contact(request):
             "contact_channel_url": _setting("CONTACT_CHANNEL_URL"),
         },
     )
+
+
+def favicon(request):
+    """Browsers always request /favicon.ico; point them at the real logo (no more 404 noise)."""
+    from django.contrib.staticfiles.storage import staticfiles_storage
+    from django.http import HttpResponse, HttpResponsePermanentRedirect
+
+    try:
+        return HttpResponsePermanentRedirect(
+            staticfiles_storage.url("images/movieshublogo.png")
+        )
+    except Exception:  # noqa: BLE001 - e.g. manifest missing before collectstatic
+        return HttpResponse(status=204)
 
 
 def about(request):
@@ -191,7 +204,7 @@ def home(request):
             )
             is_verified = verification.membership_status
 
-    except OperationalError as exc:
+    except DatabaseError as exc:
         logger.exception("Home page DB error: %s", exc)
         # Fall through to empty defaults
 

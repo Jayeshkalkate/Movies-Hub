@@ -30,6 +30,7 @@ urlpatterns = [
     # ============================================================
     path("",         views.home,    name="home"),
     path("about/",   views.about,   name="about"),
+    path("favicon.ico", views.favicon, name="favicon"),
     path("contact/", views.contact, name="contact"),
 
     # ============================================================
@@ -79,7 +80,7 @@ urlpatterns = [
          views.download_movie,
          name="download_movie"),
 
-    # Inline stream from Telegram servers (≤ 2 GB), used by download_movie.
+    # Inline stream from Telegram servers (≤ 20 MB), used by download_movie.
     path("website-download/<int:movie_id>/",
          views.website_download,
          name="website_download"),

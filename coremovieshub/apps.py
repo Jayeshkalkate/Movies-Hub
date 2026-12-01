@@ -1,19 +1,16 @@
+import logging
+
 from django.apps import AppConfig
 
+logger = logging.getLogger(__name__)
+
+
 class CoremovieshubConfig(AppConfig):
-    default_auto_field = 'django.db.models.BigAutoField'
-    name = 'coremovieshub'
-    
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "coremovieshub"
+
     def ready(self):
-        import os
-        from django.conf import settings
-        
-        # Skip bot initialization in migrations and shell
-        if os.environ.get('RUN_MAIN') or not settings.DEBUG:
-            try:
-                # Do NOT auto-start the bot here – it will be started via 'runbot' command
-                # from .bot import setup_bot
-                # setup_bot()
-                print("✅ Telegram bot auto-initialisation skipped (use 'python manage.py runbot')")
-            except Exception as e:
-                print(f"⚠️ Telegram bot initialization skipped: {e}")
+        # The Telegram bot is NOT started here. Webhook updates are queued by
+        # the web process and consumed by `python manage.py process_telegram_updates`
+        # (or polled locally with `python manage.py runbot`).
+        logger.debug("coremovieshub ready; Telegram bot runs via management command.")

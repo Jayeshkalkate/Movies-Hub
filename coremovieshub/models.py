@@ -548,11 +548,15 @@ class TelegramMovie(models.Model):
             self.slug = slug
         super().save(*args, **kwargs)
 
+    # Telegram's cloud Bot API (getFile) only serves files up to 20 MB.
+    # Larger files are handed off to the original Telegram post instead.
+    WEBSITE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024
+
     @property
     def can_download_from_website(self):
         if self.file_size_bytes is None:
             return False
-        return self.file_size_bytes <= (2 * 1024 * 1024 * 1024)
+        return self.file_size_bytes <= self.WEBSITE_DOWNLOAD_MAX_BYTES
 
     # -------------------------------------------------
     # Convenience: resolved trailer (own field first,
