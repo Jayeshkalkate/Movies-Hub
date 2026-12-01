@@ -58,10 +58,10 @@ class TVMazeClient:
     """
 
     BASE_URL = "https://api.tvmaze.com/"
-    DEFAULT_TIMEOUT = 30  # seconds
-    MAX_RETRIES = 5
+    DEFAULT_TIMEOUT = 8  # seconds
+    MAX_RETRIES = 1
     RETRY_BACKOFF_FACTOR = 0.5  # seconds, exponential backoff
-    RETRY_STATUS_FORCELIST = [429, 500, 502, 503, 504]
+    RETRY_STATUS_FORCELIST = [500, 502, 503, 504]
 
     def __init__(
         self,
@@ -79,10 +79,10 @@ class TVMazeClient:
         """
         # Allow override from Django settings if available
         if settings:
-            self.timeout = getattr(settings, "TVMAZE_TIMEOUT", timeout or self.DEFAULT_TIMEOUT)
-            self.max_retries = getattr(settings, "TVMAZE_MAX_RETRIES", max_retries or self.MAX_RETRIES)
+            self.timeout = getattr(settings, "TVMAZE_TIMEOUT", timeout if timeout is not None else self.DEFAULT_TIMEOUT)
+            self.max_retries = getattr(settings, "TVMAZE_MAX_RETRIES", max_retries if max_retries is not None else self.MAX_RETRIES)
             self.retry_backoff_factor = getattr(settings, "TVMAZE_RETRY_BACKOFF_FACTOR",
-                                                retry_backoff_factor or self.RETRY_BACKOFF_FACTOR)
+                                                retry_backoff_factor if retry_backoff_factor is not None else self.RETRY_BACKOFF_FACTOR)
         else:
             self.timeout = timeout or self.DEFAULT_TIMEOUT
             self.max_retries = max_retries or self.MAX_RETRIES
@@ -159,7 +159,7 @@ class TVMazeClient:
                 if response.status_code == 429:
                     retry_after = response.headers.get("Retry-After")
                     if retry_on_429 and attempt <= self.max_retries:
-                        sleep_time = int(retry_after) if retry_after and retry_after.isdigit() else 2 ** attempt
+                        sleep_time = min(30, int(retry_after)) if retry_after and retry_after.isdigit() else min(30, 2 ** attempt)
                         logger.warning(f"Rate limited by TVMaze. Sleeping {sleep_time}s and retrying (attempt {attempt}/{self.max_retries})...")
                         time.sleep(sleep_time)
                         continue
@@ -182,7 +182,7 @@ class TVMazeClient:
                 elif status_code == 429:
                     # This shouldn't happen if we handled above, but just in case
                     if retry_on_429 and attempt <= self.max_retries:
-                        sleep_time = 2 ** attempt
+                        sleep_time = min(30, 2 ** attempt)
                         logger.warning(f"Rate limited (HTTPError). Sleeping {sleep_time}s and retrying...")
                         time.sleep(sleep_time)
                         continue

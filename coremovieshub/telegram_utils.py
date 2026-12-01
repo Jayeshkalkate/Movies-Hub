@@ -3,6 +3,7 @@ import uuid
 import httpx
 from django.conf import settings
 from .models import MembershipVerification
+from .utils.log_sanitizer import sanitize_external_error
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +25,6 @@ async def check_telegram_membership(user_telegram_id: int, chat_id: int) -> bool
 
             data = response.json()
 
-            logger.info("Telegram getChatMember response: %s", data)
 
             if not data.get("ok"):
 
@@ -49,10 +49,8 @@ async def check_telegram_membership(user_telegram_id: int, chat_id: int) -> bool
                 "creator",
             )
 
-    except Exception:
-
-        logger.exception("getChatMember failed")
-
+    except Exception as exc:
+        logger.warning("getChatMember failed (%s): %s", type(exc).__name__, sanitize_external_error(exc, limit=500))
         return False
 
 def generate_verification_code(user) -> str:

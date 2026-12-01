@@ -31,10 +31,10 @@
                    name="q"
                    class="form-control"
                    placeholder="Search for movies..."
-                   value="{{ request.GET.q|default:'' }}"
+                   value="{{ search_query|default:'' }}"
                    autocomplete="off">
-            {% if request.GET.category %}
-              <input type="hidden" name="category" value="{{ request.GET.category }}">
+            {% if selected_category %}
+              <input type="hidden" name="category" value="{{ selected_category }}">
             {% endif %}
             <button type="submit" class="btn btn-primary">
               <i class="bi bi-search"></i> Search
@@ -119,20 +119,20 @@
     <div class="alert alert-info text-center py-5 rounded-4">
       <i class="bi bi-collection-play fs-1"></i>
       <h4 class="mt-2">
-        {% if request.GET.q %}
-          No movies match "{{ request.GET.q }}"
+        {% if search_query %}
+          No movies match "{{ search_query }}"
         {% else %}
           No Movies Available
         {% endif %}
       </h4>
       <p class="mb-3">
-        {% if request.GET.q %}
+        {% if search_query %}
           Try a different search term.
         {% else %}
           Movies will appear here once they're uploaded.
         {% endif %}
       </p>
-      {% if request.GET.q or request.GET.category %}
+      {% if search_query or selected_category %}
         <a href="{% url 'video_list' %}" class="btn btn-outline-primary btn-sm">
           <i class="bi bi-x-circle"></i> Clear filters
         </a>

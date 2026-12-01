@@ -1,133 +1,98 @@
-# coremovieshub/views.py
-"""
-MoviesHub views.
-
-Sections:
-    1. Telegram singleton
-    2. Telegram webhook
-    3. Playback / download
-    4. Movie browsing (detail, category, search, list)
-    5. Watchlist
-    6. Account / profile
-    7. Verification flow
-    8. Admin (staff-only) views
-    9. Static pages (home / about / contact)
-   10. Utilities
-   11. Multiverse (cinematic universes)
-"""
+"""Telegram webhook ingress. Keep this endpoint fast and side-effect-light."""
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
-from datetime import timedelta
 
-import requests
-from asgiref.sync import async_to_sync
 from django.conf import settings
-from django.contrib import messages
-from django.contrib.admin.views.decorators import staff_member_required
-from django.contrib.auth import login
-from django.contrib.auth.decorators import login_required
-from django.core.mail import send_mail
-from django.core.paginator import Paginator
-from django.db import OperationalError
-from django.db.models import F, Q, Prefetch, Avg, Count
-from django.http import (
-    HttpResponseRedirect,
-    JsonResponse,
-    StreamingHttpResponse,
-)
-from django.shortcuts import get_object_or_404, redirect, render
+from django.db import IntegrityError, DatabaseError
+from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_http_methods
-from telegram import Bot, Update
+from django.views.decorators.http import require_POST
 
-from ..bot import get_application
-from ..forms import (
-    CategoryForm,
-    CustomUserChangeForm,
-    CustomUserCreationForm,
-    TelegramMovieEditForm,
-    TelegramMovieUploadForm,
-)
-from ..models import (
-    Category,
-    CinematicUniverse,
-    MembershipVerification,
-    MovieRating,
-    TelegramDigestSubscription,
-    TelegramChannel,
-    TelegramMovie,
-    TMDBMovie,
-    UniverseMembership,
-    WatchList,
-)
-from ..services.gemini_search import (
-    parse_query_to_filters,
-    rank_titles_with_gemini,
-)
-from ..services.recommendations import get_recommendations
-from ..services.personalized_recommendations import get_personalized_recommendations
-from ..services.where_to_watch import get_watch_options
-from ..services.telegram_upload import upload_video_to_channel
-from ..services.universe_linker import auto_link_movie
-from ..telegram_utils import (
-    check_telegram_membership,
-    generate_verification_code,
-)
+from ..models import TelegramWebhookUpdate
 
 logger = logging.getLogger(__name__)
-
-
-
-
-
-_telegram_app = None
-
+MAX_WEBHOOK_BODY_BYTES = 1024 * 1024
 
 
 @csrf_exempt
-@require_http_methods(["POST"])
+@require_POST
 def telegram_webhook(request):
-    """
-    Receive updates from Telegram.
+    """Validate and enqueue an update, then acknowledge Telegram immediately.
 
-    Telegram authenticates via the `X-Telegram-Bot-Api-Secret-Token`
-    header set when the webhook was registered (set_webhook command).
+    Metadata lookups and Telegram handler execution are processed by the
+    ``process_telegram_updates`` management command, never inside Gunicorn.
     """
-    secret_token = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
-    if secret_token != settings.TELEGRAM_SECRET:
-        logger.warning("Webhook rejected: bad secret token")
+    expected = str(getattr(settings, "TELEGRAM_SECRET", "") or "")
+    supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    authenticated = False
+    if expected and supplied:
+        try:
+            authenticated = hmac.compare_digest(
+                supplied.encode("utf-8"), expected.encode("utf-8")
+            )
+        except (AttributeError, UnicodeError, TypeError):
+            authenticated = False
+    if not authenticated:
+        logger.warning("Telegram webhook rejected: invalid secret header")
         return JsonResponse({"error": "Unauthorized"}, status=403)
 
+    # Reject oversized requests from the header before reading the body.
+    content_length = request.META.get("CONTENT_LENGTH", "")
+    if content_length:
+        try:
+            declared_length = int(content_length)
+            if declared_length < 0:
+                return JsonResponse({"error": "Invalid Content-Length"}, status=400)
+            if declared_length > MAX_WEBHOOK_BODY_BYTES:
+                return JsonResponse({"error": "Payload too large"}, status=413)
+        except (TypeError, ValueError):
+            return JsonResponse({"error": "Invalid Content-Length"}, status=400)
+
+    body = request.body
+    if len(body) > MAX_WEBHOOK_BODY_BYTES:
+        return JsonResponse({"error": "Payload too large"}, status=413)
+
     try:
-        data = json.loads(request.body.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError) as exc:
-        logger.warning("Webhook received malformed JSON: %s", exc)
+        data = json.loads(body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
         return JsonResponse({"error": "Invalid JSON"}, status=400)
 
-    # One-line diagnostic — helpful but not spammy
-    kind = next(iter(data.keys() - {"update_id"}), "unknown")
-    logger.info("Webhook update: type=%s id=%s", kind, data.get("update_id"))
+    if not isinstance(data, dict):
+        return JsonResponse({"error": "Invalid update payload"}, status=400)
 
+    update_id = data.get("update_id")
+    if isinstance(update_id, bool) or not isinstance(update_id, int) or update_id < 0:
+        return JsonResponse({"error": "Missing or invalid update_id"}, status=400)
+
+    known_update_kinds = (
+        "message", "edited_message", "channel_post", "edited_channel_post",
+        "callback_query", "inline_query", "chosen_inline_result",
+        "my_chat_member", "chat_member", "chat_join_request",
+    )
+    kind = next((key for key in known_update_kinds if key in data), "other")
     try:
-        app = get_telegram_app()
-        update = Update.de_json(data, app.bot)
-        async_to_sync(app.process_update)(update)
-        return JsonResponse({"status": "ok"})
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("Webhook processing failed: %s", exc)
-        return JsonResponse(
-            {"error": "Internal server error", "details": str(exc)},
-            status=500,
+        _, created = TelegramWebhookUpdate.objects.get_or_create(
+            update_id=update_id,
+            defaults={
+                "payload": data,
+                "status": TelegramWebhookUpdate.Status.PENDING,
+                "available_at": timezone.now(),
+            },
         )
+    except IntegrityError:
+        # Another Gunicorn worker may have inserted the same Telegram update.
+        created = False
+    except DatabaseError as exc:
+        logger.error("Could not persist Telegram update id=%s (%s)", update_id, type(exc).__name__)
+        return JsonResponse({"error": "Queue temporarily unavailable"}, status=503)
 
-
-def get_telegram_app():
-    """Return the singleton Telegram bot application."""
-    global _telegram_app
-    if _telegram_app is None:
-        _telegram_app = get_application()
-    return _telegram_app
+    logger.info(
+        "Telegram update accepted: id=%s type=%s created=%s",
+        update_id, kind, created,
+    )
+    return JsonResponse({"status": "queued" if created else "duplicate"}, status=200)

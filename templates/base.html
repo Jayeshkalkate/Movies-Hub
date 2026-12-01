@@ -1669,7 +1669,7 @@
                             <i class="fas fa-search" aria-hidden="true"></i>
                         </button>
                         <input class="mh-search__input" type="search" name="q"
-                               value="{{ request.GET.q|default:'' }}"
+                               value="{{ search_query|default:'' }}"
                                placeholder="Search movies, genres, actors&hellip;  ( / )"
                                autocomplete="off" aria-label="Search movies">
                     </form>

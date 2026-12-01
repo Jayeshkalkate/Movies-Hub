@@ -29,9 +29,11 @@ from coremovieshub.models import (
     TelegramChannel,
     TelegramMovie,
     TelegramDigestSubscription,
+    TelegramWebhookUpdate,
 )
 from coremovieshub.telegram_utils import check_telegram_membership
 from coremovieshub.services.universe_linker import auto_link_movie
+from coremovieshub.utils.log_sanitizer import sanitize_external_error
 
 # Import the metadata manager (assumed to be at metadata.manager)
 # If not available, fallback to a dummy manager.
@@ -87,8 +89,34 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+
+async def telegram_queue_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Persist handler errors so the durable worker can retry the update."""
+    error = context.error
+    if error:
+        # Exception strings can contain request URLs and query-string API keys.
+        # Log only the exception class; retain a redacted summary in the queue.
+        logger.error("Telegram update handler failed: %s", type(error).__name__)
+    else:
+        logger.error("Telegram update handler failed without an exception object")
+    queue_id = context.application.bot_data.get("_movieshub_queue_id")
+    if not queue_id:
+        return
+
+    message = sanitize_external_error(
+        f"{type(error).__name__}: {error}" if error else "Unknown Telegram handler error"
+    )
+    # Keep an in-memory marker as a fallback if the database write below fails.
+    context.application.bot_data["_movieshub_queue_error"] = message
+    await sync_to_async(
+        TelegramWebhookUpdate.objects.filter(
+            pk=queue_id,
+            status=TelegramWebhookUpdate.Status.PROCESSING,
+        ).update
+    )(last_error=message)
+
 # ------------------- Constants -------------------
-REQUIRED_CHANNELS = [settings.MAIN_CHANNEL_ID]
+REQUIRED_CHANNELS = [settings.MAIN_CHANNEL_ID] if settings.MAIN_CHANNEL_ID else []
 ADMIN_IDS = {
     int(x) for x in getattr(settings, "TELEGRAM_ADMIN_IDS", [])
     if str(x).strip()
@@ -226,10 +254,10 @@ def get_channel_by_chat_id(chat_id: str) -> Optional[TelegramChannel]:
 async def verify_membership(telegram_id: int, verification_code: str = None) -> str:
     try:
         if verification_code:
-            logger.info("Verifying code '%s' for user %s", verification_code, telegram_id)
+            logger.info("Verifying Telegram link code for user %s", telegram_id)
             verification = await get_verification_by_code(verification_code)
             if not verification:
-                logger.warning("Verification code not found: %s", verification_code)
+                logger.warning("Verification link code was not found for user %s", telegram_id)
                 return "invalid_code"
 
             # Update telegram_id
@@ -256,8 +284,8 @@ async def verify_membership(telegram_id: int, verification_code: str = None) -> 
 
         # Path without code (e.g., re‑check)
         # ... (existing logic)
-    except Exception as e:
-        logger.exception("Membership verification failed for user %s", telegram_id)
+    except Exception as exc:
+        logger.warning("Membership verification failed for user %s (%s)", telegram_id, type(exc).__name__)
         return "error"
 
 
@@ -275,7 +303,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if raw_code and raw_code.startswith("verify_"):
         verification_code = raw_code.replace("verify_", "", 1).strip()
-        logger.info("Verification code extracted: %s", verification_code)
+        logger.info("Telegram verification link received for user %s", telegram_id)
 
     # No parameter → welcome message
     if not raw_code:
@@ -445,7 +473,11 @@ async def video_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 caption=caption,
             )
     except Exception as e:
-        logger.error("Failed to send media to channel: %s", e)
+        logger.error(
+            "Failed to send media to channel (%s): %s",
+            type(e).__name__,
+            sanitize_external_error(e, limit=500),
+        )
         await update.message.reply_text("❌ Failed to upload movie. Please try again.")
         return ConversationHandler.END
 
@@ -727,8 +759,10 @@ async def handle_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE
     )
 
     if not metadata:
-        logger.warning("Metadata manager returned empty for caption: %s", caption[:50])
-        raise ValueError("Metadata manager returned empty result")
+        # A clean provider no-match is not transient. Mark the queue update
+        # processed instead of re-querying every external source five times.
+        logger.info("No metadata match for Telegram message id=%s; skipping catalogue save", post.message_id)
+        return
 
     # Save movie – synchronous, but wrapped with @sync_to_async
     await save_movie_from_metadata(post, channel, media, metadata)

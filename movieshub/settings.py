@@ -26,7 +26,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 logger.debug("Loaded environment from %s", BASE_DIR / ".env")
 
-DEBUG = os.getenv("DEBUG", "False").lower() == "true"
+# Render production instances must never expose Django's technical debug page,
+# even if an old dashboard variable accidentally remains set to True.
+_ON_RENDER = any(os.getenv(name) for name in (
+    "RENDER_EXTERNAL_HOSTNAME", "RENDER_SERVICE_ID", "RENDER_INSTANCE_ID", "RENDER"
+)) or "onrender.com" in os.getenv("BASE_URL", "").lower()
+DEBUG = os.getenv("DEBUG", "False").strip().lower() == "true" and not _ON_RENDER
 
 # Sentry is opt-in: deployments without SENTRY_DSN remain fully functional.
 SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
@@ -121,6 +126,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "coremovieshub.context_processors.site_navigation",
             ],
         },
     },
@@ -448,7 +454,7 @@ else:
         logger.warning(
             "TMDB_API_KEY format looks unusual (expected 32 hex characters)."
         )
-    logger.info("TMDB API key loaded (%s****)", TMDB_API_KEY[:4])
+    logger.info("TMDB API key loaded successfully.")
 
 TMDB_BASE_URL = os.getenv(
     "TMDB_BASE_URL", "https://api.themoviedb.org/3",

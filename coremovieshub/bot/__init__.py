@@ -11,7 +11,6 @@ from telegram.ext import (
     ConversationHandler,
     filters,
 )
-from asgiref.sync import async_to_sync
 
 from .handlers import (
     start,
@@ -25,15 +24,13 @@ from .handlers import (
     search_movies,
     digest_subscribe,
     digest_unsubscribe,
+    telegram_queue_error_handler,
     TITLE,
     CATEGORY_STATE,
     YEAR,
     QUALITY,
     UPLOAD,
 )
-
-_application = None   # singleton instance
-
 
 def setup_bot():
     application = (
@@ -43,6 +40,8 @@ def setup_bot():
         .read_timeout(30.0)
         .build()
     )
+
+    application.add_error_handler(telegram_queue_error_handler)
 
     # Basic Commands
     application.add_handler(
@@ -128,18 +127,3 @@ def setup_bot():
         )
 
     return application
-
-
-def get_application():
-    """
-    Create or return a cached PTB Application instance.
-    Prevents Render's 'Event loop is closed' error.
-    """
-    global _application
-
-    if _application is None:
-        _application = setup_bot()
-        async_to_sync(_application.initialize)()
-
-    return _application
-

@@ -21,7 +21,7 @@
           <label for="search" class="form-label">Search by title</label>
           <input type="text" name="q" id="search" class="form-control"
                  placeholder="Movie title..."
-                 value="{{ request.GET.q|default:'' }}">
+                 value="{{ search_query|default:'' }}">
         </div>
         <div class="col-md-4">
           <label for="category" class="form-label">Filter by category</label>
@@ -29,7 +29,7 @@
             <option value="">All Categories</option>
             {% for cat in categories %}
               <option value="{{ cat.id }}"
-                {% if request.GET.category and request.GET.category == cat.id|stringformat:"s" %}selected{% endif %}>
+                {% if selected_category and selected_category == cat.id|stringformat:"s" %}selected{% endif %}>
                 {{ cat.name }}
               </option>
             {% endfor %}
@@ -141,13 +141,13 @@
           {% if page_obj.has_previous %}
             <li class="page-item">
               <a class="page-link"
-                 href="?{% if request.GET.q %}q={{ request.GET.q|urlencode }}&{% endif %}{% if request.GET.category %}category={{ request.GET.category|urlencode }}&{% endif %}page=1">
+                 href="?{% if search_query %}q={{ search_query|urlencode }}&{% endif %}{% if selected_category %}category={{ selected_category|urlencode }}&{% endif %}page=1">
                 <i class="bi bi-chevron-double-left"></i> First
               </a>
             </li>
             <li class="page-item">
               <a class="page-link"
-                 href="?{% if request.GET.q %}q={{ request.GET.q|urlencode }}&{% endif %}{% if request.GET.category %}category={{ request.GET.category|urlencode }}&{% endif %}page={{ page_obj.previous_page_number }}">
+                 href="?{% if search_query %}q={{ search_query|urlencode }}&{% endif %}{% if selected_category %}category={{ selected_category|urlencode }}&{% endif %}page={{ page_obj.previous_page_number }}">
                 <i class="bi bi-chevron-left"></i> Prev
               </a>
             </li>
@@ -163,13 +163,13 @@
           {% if page_obj.has_next %}
             <li class="page-item">
               <a class="page-link"
-                 href="?{% if request.GET.q %}q={{ request.GET.q|urlencode }}&{% endif %}{% if request.GET.category %}category={{ request.GET.category|urlencode }}&{% endif %}page={{ page_obj.next_page_number }}">
+                 href="?{% if search_query %}q={{ search_query|urlencode }}&{% endif %}{% if selected_category %}category={{ selected_category|urlencode }}&{% endif %}page={{ page_obj.next_page_number }}">
                 Next <i class="bi bi-chevron-right"></i>
               </a>
             </li>
             <li class="page-item">
               <a class="page-link"
-                 href="?{% if request.GET.q %}q={{ request.GET.q|urlencode }}&{% endif %}{% if request.GET.category %}category={{ request.GET.category|urlencode }}&{% endif %}page={{ page_obj.paginator.num_pages }}">
+                 href="?{% if search_query %}q={{ search_query|urlencode }}&{% endif %}{% if selected_category %}category={{ selected_category|urlencode }}&{% endif %}page={{ page_obj.paginator.num_pages }}">
                 Last <i class="bi bi-chevron-double-right"></i>
               </a>
             </li>

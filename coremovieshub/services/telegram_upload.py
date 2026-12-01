@@ -16,6 +16,8 @@ from datetime import datetime
 
 from django.conf import settings
 from telegram import Bot, Message
+
+from coremovieshub.utils.log_sanitizer import sanitize_external_error
 from telegram.error import (
     TelegramError,
     TimedOut,
@@ -177,9 +179,10 @@ async def upload_video_to_channel(
             # Transient network/timeout errors
             if attempt == max_retries:
                 logger.error(
-                    "Permanent failure after %s attempts: %s",
+                    "Permanent upload failure after %s attempts (%s): %s",
                     max_retries,
-                    e,
+                    type(e).__name__,
+                    sanitize_external_error(e, limit=500),
                 )
                 raise e
 
@@ -195,7 +198,7 @@ async def upload_video_to_channel(
 
         except (Forbidden, BadRequest) as e:
             # Non‑retryable errors
-            logger.error("Non‑retryable error: %s", e)
+            logger.error("Non-retryable Telegram upload error (%s): %s", type(e).__name__, sanitize_external_error(e, limit=500))
             raise e
 
         except TelegramError as e:
@@ -214,12 +217,12 @@ async def upload_video_to_channel(
                 continue
             else:
                 # Unknown Telegram error – not likely to be retryable
-                logger.error("Unhandled TelegramError: %s", e)
+                logger.error("Unhandled TelegramError (%s): %s", type(e).__name__, sanitize_external_error(e, limit=500))
                 raise e
 
     # If we exhaust retries, raise the last exception
     if last_exception:
-        logger.error("All retries exhausted. Last error: %s", last_exception)
+        logger.error("All Telegram upload retries exhausted (%s): %s", type(last_exception).__name__, sanitize_external_error(last_exception, limit=500))
         raise last_exception
 
     # Fallback

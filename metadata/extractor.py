@@ -75,7 +75,8 @@ def extract(text: str) -> ExtractedContent:
             logger.warning(f"parse_movie returned non-dict: {data}")
             data = {}
     except Exception as e:
-        logger.exception(f"Error parsing text: {text[:50]}... -> {e}")
+        # Captions can contain private invite links or account handles.
+        logger.error("Metadata text parsing failed (%s)", type(e).__name__)
         data = {}
 
     return ExtractedContent(

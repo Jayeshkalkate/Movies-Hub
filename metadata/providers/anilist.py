@@ -357,10 +357,12 @@ class AniListClient:
     """
 
     BASE_URL = "https://graphql.anilist.co"
-    DEFAULT_TIMEOUT = 30  # seconds
-    MAX_RETRIES = 5
+    # Keep provider calls bounded: this client runs in a background worker,
+    # but it should not hold a queue item for minutes when AniList is offline.
+    DEFAULT_TIMEOUT = 8  # seconds
+    MAX_RETRIES = 1
     RETRY_BACKOFF_FACTOR = 0.5  # seconds, exponential backoff
-    RETRY_STATUS_FORCELIST = [429, 500, 502, 503, 504]
+    RETRY_STATUS_FORCELIST = [500, 502, 503, 504]
 
     def __init__(
         self,
@@ -376,9 +378,13 @@ class AniListClient:
             max_retries: Maximum number of retries for failed requests. Defaults to MAX_RETRIES.
             retry_backoff_factor: Backoff factor for retries. Defaults to RETRY_BACKOFF_FACTOR.
         """
-        self.timeout = timeout or self.DEFAULT_TIMEOUT
-        self.max_retries = max_retries or self.MAX_RETRIES
-        self.retry_backoff_factor = retry_backoff_factor or self.RETRY_BACKOFF_FACTOR
+        self.timeout = self.DEFAULT_TIMEOUT if timeout is None else timeout
+        self.max_retries = self.MAX_RETRIES if max_retries is None else max_retries
+        self.retry_backoff_factor = (
+            self.RETRY_BACKOFF_FACTOR
+            if retry_backoff_factor is None
+            else retry_backoff_factor
+        )
         self.base_url = self.BASE_URL
         self.session = self._create_session()
 
@@ -454,7 +460,7 @@ class AniListClient:
                 if response.status_code == 429:
                     retry_after = response.headers.get("Retry-After")
                     if retry_on_429 and attempt <= self.max_retries:
-                        sleep_time = int(retry_after) if retry_after and retry_after.isdigit() else 2 ** attempt
+                        sleep_time = min(30, int(retry_after)) if retry_after and retry_after.isdigit() else min(30, 2 ** attempt)
                         logger.warning(f"Rate limited by AniList. Sleeping {sleep_time}s and retrying (attempt {attempt}/{self.max_retries})...")
                         time.sleep(sleep_time)
                         continue

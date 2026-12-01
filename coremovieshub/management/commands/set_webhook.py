@@ -1,22 +1,32 @@
-# coremovieshub/management/commands/set_webhook.py
+"""Register the Telegram webhook using Render's configured public URL."""
 
 import requests
-from django.core.management.base import BaseCommand
 from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+
 
 class Command(BaseCommand):
-    help = 'Set Telegram bot webhook'
+    help = "Set Telegram bot webhook"
 
     def handle(self, *args, **options):
-        webhook_url = f"{settings.BASE_URL}/webhook/"
-        self.stdout.write(f"Webhook URL: {webhook_url}")
-        token = settings.TELEGRAM_BOT_TOKEN
-        url = f"https://api.telegram.org/bot{token}/setWebhook"
-        response = requests.post(
-            url,json={
-                "url": webhook_url,
-                "secret_token": settings.TELEGRAM_SECRET
-                }
+        if not settings.TELEGRAM_BOT_TOKEN:
+            raise CommandError("TELEGRAM_BOT_TOKEN is not configured.")
+        if not settings.TELEGRAM_SECRET:
+            raise CommandError("TELEGRAM_SECRET is not configured.")
+
+        webhook_url = f"{settings.BASE_URL.rstrip('/')}/webhook/"
+        url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/setWebhook"
+        try:
+            response = requests.post(
+                url,
+                json={"url": webhook_url, "secret_token": settings.TELEGRAM_SECRET, "max_connections": 1},
+                timeout=(5, 15),
             )
-        self.stdout.write(str(response.json()))
-        
+            response.raise_for_status()
+            result = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise CommandError(f"Could not set Telegram webhook: {type(exc).__name__}") from exc
+
+        if not result.get("ok"):
+            raise CommandError(f"Telegram rejected webhook setup: {result.get('description', 'unknown error')}")
+        self.stdout.write(self.style.SUCCESS(f"Webhook registered: {webhook_url}"))

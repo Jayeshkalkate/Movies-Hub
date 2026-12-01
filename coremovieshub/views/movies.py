@@ -44,7 +44,6 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from telegram import Bot, Update
 
-from ..bot import get_application
 from ..forms import (
     CategoryForm,
     CustomUserChangeForm,
@@ -73,6 +72,7 @@ from ..services.personalized_recommendations import get_personalized_recommendat
 from ..services.where_to_watch import get_watch_options
 from ..services.telegram_upload import upload_video_to_channel
 from ..services.universe_linker import auto_link_movie
+from ..utils.log_sanitizer import sanitize_external_error
 from ..telegram_utils import (
     check_telegram_membership,
     generate_verification_code,
@@ -279,11 +279,11 @@ def website_download(request, movie_id):
         return response
 
     except requests.exceptions.RequestException as exc:
-        logger.warning("Telegram download request failed: %s", exc)
+        logger.warning("Telegram download request failed (%s): %s", type(exc).__name__, sanitize_external_error(exc, limit=500))
         messages.error(request, "Download failed. Please try again later.")
         return redirect("movie_detail", movie_id=movie.id)
     except Exception as exc:  # noqa: BLE001
-        logger.exception("Website download failed: %s", exc)
+        logger.error("Website download failed (%s): %s", type(exc).__name__, sanitize_external_error(exc, limit=500))
         messages.error(request, "Download failed. Please try again later.")
         return redirect("movie_detail", movie_id=movie.id)
 

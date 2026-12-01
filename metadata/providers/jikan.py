@@ -61,8 +61,8 @@ class JikanClient:
     """
 
     BASE_URL = "https://api.jikan.moe/v4/"
-    DEFAULT_TIMEOUT = 10  # seconds
-    MAX_RETRIES = 3
+    DEFAULT_TIMEOUT = 8  # seconds
+    MAX_RETRIES = 1
     RETRY_BACKOFF_FACTOR = 1  # seconds
 
     def __init__(
@@ -77,8 +77,8 @@ class JikanClient:
             timeout: Request timeout in seconds. Defaults to DEFAULT_TIMEOUT.
             max_retries: Maximum number of retries for failed requests. Defaults to MAX_RETRIES.
         """
-        self.timeout = timeout or self.DEFAULT_TIMEOUT
-        self.max_retries = max_retries or self.MAX_RETRIES
+        self.timeout = timeout if timeout is not None else self.DEFAULT_TIMEOUT
+        self.max_retries = max_retries if max_retries is not None else self.MAX_RETRIES
         self.base_url = self.BASE_URL
         self.session = self._create_session()
 

@@ -1,26 +1,73 @@
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: movieshub-db
+    environment:
+      POSTGRES_DB: movieshub
+      POSTGRES_USER: movieshub
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-local-movieshub-password}"
+    volumes:
+      - movieshub_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U movieshub -d movieshub"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   movieshub:
     build: .
     container_name: movieshub
     env_file:
-      - path: .env
-        required: false
+      - .env
     environment:
       DEBUG: "true"
-      SECRET_KEY: "local-development-only-change-me"
+      SECRET_KEY: "${SECRET_KEY:-local-development-only-change-me}"
+      DATABASE_URL: "postgresql://movieshub:${POSTGRES_PASSWORD:-local-movieshub-password}@db:5432/movieshub"
       BASE_URL: "http://localhost:8000"
-      SCENESEEK_BASE_URL: "https://sceneseek-web.onrender.com"
-      WATCH_PROVIDER_REGION: "IN"
+      SCENESEEK_BASE_URL: "${SCENESEEK_BASE_URL:-https://sceneseek-web.onrender.com}"
+      WATCH_PROVIDER_REGION: "${WATCH_PROVIDER_REGION:-IN}"
     ports:
       - "8000:8000"
     volumes:
       - .:/app
       - movieshub_media:/app/media
-      - movieshub_data:/app/data
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py runserver 0.0.0.0:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/healthz/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Optional local bot worker. Enable only after setting TELEGRAM_BOT_TOKEN,
+  # TELEGRAM_SECRET and TMDB_API_KEY in .env.
+  telegram-worker:
+    build: .
+    container_name: movieshub-telegram-worker
+    profiles: ["telegram"]
+    env_file:
+      - .env
+    environment:
+      DEBUG: "true"
+      SECRET_KEY: "${SECRET_KEY:-local-development-only-change-me}"
+      DATABASE_URL: "postgresql://movieshub:${POSTGRES_PASSWORD:-local-movieshub-password}@db:5432/movieshub"
+      BASE_URL: "http://localhost:8000"
+      SCENESEEK_BASE_URL: "${SCENESEEK_BASE_URL:-https://sceneseek-web.onrender.com}"
+      WATCH_PROVIDER_REGION: "${WATCH_PROVIDER_REGION:-IN}"
+    volumes:
+      - .:/app
+      - movieshub_media:/app/media
+    command: python manage.py process_telegram_updates --poll-interval 2
+    depends_on:
+      movieshub:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
+  movieshub_postgres:
   movieshub_media:
-  movieshub_data:

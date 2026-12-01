@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import json
 import logging
+
+from coremovieshub.utils.log_sanitizer import sanitize_external_error
 from datetime import timedelta
 
 import requests
@@ -44,7 +46,6 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from telegram import Bot, Update
 
-from ..bot import get_application
 from ..forms import (
     CategoryForm,
     CustomUserChangeForm,
@@ -184,8 +185,17 @@ def upload_movie(request):
                     caption=caption,
                 )
             except Exception as exc:  # noqa: BLE001
-                logger.exception("Telegram upload failed")
-                messages.error(request, f"Telegram upload failed: {exc}")
+                # Telegram exceptions may include Bot API URLs containing the
+                # bot token. Never expose or log their unredacted text.
+                logger.error(
+                    "Telegram upload failed (%s): %s",
+                    type(exc).__name__,
+                    sanitize_external_error(exc, limit=500),
+                )
+                messages.error(
+                    request,
+                    "Telegram upload failed. Check the bot/channel settings and try again.",
+                )
                 return redirect("upload_movie")
 
             movie = form.save(commit=False)

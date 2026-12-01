@@ -274,8 +274,8 @@ class TMDbClient:
     """
 
     BASE_URL = "https://api.themoviedb.org/3/"
-    DEFAULT_TIMEOUT = 10  # seconds
-    MAX_RETRIES = 3
+    DEFAULT_TIMEOUT = 8  # seconds; keep provider calls bounded
+    MAX_RETRIES = 1
     RETRY_BACKOFF_FACTOR = 1  # seconds
     DEFAULT_LANGUAGE = "en-US"
 
@@ -311,8 +311,8 @@ class TMDbClient:
             raise TMDbAuthError("TMDb API key is empty or not configured.")
 
         self.api_key = api_key
-        self.timeout = timeout or self.DEFAULT_TIMEOUT
-        self.max_retries = max_retries or self.MAX_RETRIES
+        self.timeout = timeout if timeout is not None else self.DEFAULT_TIMEOUT
+        self.max_retries = max_retries if max_retries is not None else self.MAX_RETRIES
         self.language = language or self.DEFAULT_LANGUAGE
         self.base_url = self.BASE_URL
 
@@ -380,7 +380,11 @@ class TMDbClient:
             request_params.update(params)
 
         try:
-            logger.debug(f"TMDb request: GET {url} with params {request_params}")
+            safe_params = {
+                key: ("[REDACTED]" if key.lower() in {"api_key", "key", "token", "access_token"} else value)
+                for key, value in request_params.items()
+            }
+            logger.debug("TMDb request: GET %s with params %s", url, safe_params)
             response = self.session.get(
                 url,
                 params=request_params,
@@ -402,20 +406,20 @@ class TMDbClient:
                 logger.warning("TMDb rate limit exceeded.")
                 raise TMDbRateLimitError("Rate limit exceeded. Please try again later.") from e
             else:
-                logger.error(f"TMDb HTTP error {status_code}: {e}")
-                raise TMDbError(f"HTTP error {status_code}: {e.response.text}") from e
+                logger.error("TMDb HTTP error %s for endpoint=%s", status_code, endpoint)
+                raise TMDbError(f"HTTP error {status_code} for {endpoint}") from e
 
         except requests.exceptions.ConnectionError as e:
-            logger.error(f"TMDb connection error: {e}")
+            logger.error("TMDb connection error for endpoint=%s", endpoint)
             raise TMDbError("Connection error while communicating with TMDb.") from e
 
         except requests.exceptions.Timeout as e:
-            logger.error(f"TMDb request timed out: {e}")
+            logger.error("TMDb request timed out for endpoint=%s", endpoint)
             raise TMDbError("Request timed out.") from e
 
         except requests.exceptions.RequestException as e:
-            logger.error(f"TMDb request failed: {e}")
-            raise TMDbError(f"Request failed: {e}") from e
+            logger.error("TMDb request failed for endpoint=%s (%s)", endpoint, type(e).__name__)
+            raise TMDbError("Request failed while communicating with TMDb.") from e
 
     # ------------------- Public Search Methods -------------------
 
@@ -508,7 +512,7 @@ class TMDbClient:
             if year_match:
                 year = int(year_match.group())
 
-        logger.info(f"Parsed from raw text: title='{title}', year={year} (raw: {raw_text[:50]}...)")
+        logger.info("Parsed metadata input: title=%r year=%s", title, year)
         return self.search_movie(title, year, include_adult, region)
 
     def search_tv(
@@ -588,7 +592,7 @@ class TMDbClient:
             if year_match:
                 year = int(year_match.group())
 
-        logger.info(f"Parsed from raw text for TV: title='{title}', year={year} (raw: {raw_text[:50]}...)")
+        logger.info("Parsed TV metadata input: title=%r year=%s", title, year)
         return self.search_tv(title, year, include_adult)
 
     def search_movie_auto(

@@ -3,7 +3,7 @@ services:
     name: movieshub
     runtime: python
     buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput
-    startCommand: python manage.py migrate --noinput && exec gunicorn movieshub.wsgi:application --workers 2 --timeout 90
+    startCommand: exec gunicorn movieshub.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 60 --access-logfile - --error-logfile -
     healthCheckPath: /healthz/
     envVars:
       - key: DATABASE_URL
@@ -28,32 +28,97 @@ services:
         sync: false
       - key: TELEGRAM_SECRET
         sync: false
+      - key: TELEGRAM_ADMIN_IDS
+        sync: false
+      - key: MAIN_CHANNEL_ID
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        value: jaymovieshubbot
+      - key: TELEGRAM_CHANNEL_URL
+        sync: false
       - key: TMDB_API_KEY
         sync: false
 
-  # Free static site (never sleeps): shows "Application loading" and wakes the Django service.
-  - type: web
-    name: movieshub-loader
-    runtime: static
-    staticPublishPath: ./loader
-    pullRequestPreviewsEnabled: false
-
-# `databases` must be a top-level key in a Render Blueprint (it was nested under the service).
-# Note: Render's free PostgreSQL expires after 30 days; use an external free DB (e.g. Neon) for permanent data.
-  - type: cron
-    name: movieshub-weekly-digest
+  # One worker consumes the database-backed Telegram webhook queue. Keep one
+  # instance so ConversationHandler message order/state remains consistent.
+  - type: worker
+    name: movieshub-telegram-worker
     runtime: python
     plan: starter
-    schedule: "0 9 * * 1"
     buildCommand: pip install -r requirements.txt
-    startCommand: python manage.py migrate --noinput && python manage.py send_weekly_digest
+    startCommand: python manage.py process_telegram_updates --poll-interval 2
     envVars:
       - key: DATABASE_URL
         fromDatabase:
           name: movieshub-db
           property: connectionString
       - key: SECRET_KEY
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: SECRET_KEY
+      - key: DEBUG
+        value: "false"
+      - key: BASE_URL
+        value: https://movies-hub-6dhp.onrender.com
+      - key: SCENESEEK_BASE_URL
+        value: https://sceneseek-web.onrender.com
+      - key: WATCH_PROVIDER_REGION
+        value: IN
+      - key: TELEGRAM_BOT_TOKEN
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_BOT_TOKEN
+      - key: TELEGRAM_SECRET
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_SECRET
+      - key: TELEGRAM_ADMIN_IDS
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_ADMIN_IDS
+      - key: MAIN_CHANNEL_ID
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: MAIN_CHANNEL_ID
+      - key: TELEGRAM_BOT_USERNAME
+        value: jaymovieshubbot
+      - key: TELEGRAM_CHANNEL_URL
         sync: false
+      - key: TMDB_API_KEY
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TMDB_API_KEY
+
+  # Free static site (never sleeps): shows the application loader.
+  - type: web
+    name: movieshub-loader
+    runtime: static
+    staticPublishPath: ./loader
+    pullRequestPreviewsEnabled: false
+
+  - type: cron
+    name: movieshub-weekly-digest
+    runtime: python
+    plan: starter
+    schedule: "0 9 * * 1"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python manage.py send_weekly_digest
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: movieshub-db
+          property: connectionString
+      - key: SECRET_KEY
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: SECRET_KEY
       - key: DEBUG
         value: "false"
       - key: BASE_URL
@@ -61,11 +126,20 @@ services:
       - key: WATCH_PROVIDER_REGION
         value: IN
       - key: TELEGRAM_BOT_TOKEN
-        sync: false
-      - key: TMDB_API_KEY
-        sync: false
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_BOT_TOKEN
       - key: TELEGRAM_SECRET
-        sync: false
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_SECRET
+      - key: TMDB_API_KEY
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TMDB_API_KEY
 
 databases:
   - name: movieshub-db

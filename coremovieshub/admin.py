@@ -3,6 +3,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.contrib import messages
+from django.utils import timezone
 
 from .models import (
     CustomUser,
@@ -16,6 +17,7 @@ from .models import (
     UniverseMembership,
     MovieRating,
     TelegramDigestSubscription,
+    TelegramWebhookUpdate,
 )
 
 admin.site.register(CustomUser, UserAdmin)
@@ -363,3 +365,28 @@ class TelegramDigestSubscriptionAdmin(admin.ModelAdmin):
     list_filter = ("is_active", "updated_at")
     search_fields = ("chat_id", "username")
     readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(TelegramWebhookUpdate)
+class TelegramWebhookUpdateAdmin(admin.ModelAdmin):
+    list_display = ("update_id", "status", "attempts", "created_at", "processed_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("update_id", "last_error")
+    readonly_fields = ("update_id", "payload", "status", "attempts", "available_at", "locked_at", "processed_at", "last_error", "created_at", "updated_at")
+    ordering = ("-created_at",)
+
+
+@admin.action(description="Retry selected failed Telegram webhook updates")
+def requeue_failed_telegram_updates(modeladmin, request, queryset):
+    queryset.filter(status=TelegramWebhookUpdate.Status.FAILED).update(
+        status=TelegramWebhookUpdate.Status.PENDING,
+        attempts=0,
+        available_at=timezone.now(),
+        locked_at=None,
+        processed_at=None,
+        last_error="",
+    )
+
+
+# Add the safe retry action to the queue admin.
+TelegramWebhookUpdateAdmin.actions = [requeue_failed_telegram_updates]

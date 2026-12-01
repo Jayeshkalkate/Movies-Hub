@@ -26,7 +26,7 @@ All external dependencies are injected via constructor for testability.
 import asyncio
 import logging
 import re
-import traceback
+from functools import lru_cache
 from typing import Optional, Dict, Any, Callable, List
 
 from .cache import (
@@ -81,6 +81,11 @@ except ImportError:
         return cleaned.strip()
 
 logger = logging.getLogger(__name__)
+
+
+class MetadataProvidersUnavailable(RuntimeError):
+    """Raised when every attempted metadata source failed at transport/API level."""
+
 
 
 class Manager:
@@ -365,10 +370,14 @@ class Manager:
         logger.info("UPLOAD START")
         if filename:
             search_text = f"{filename} {caption}".strip()
-            logger.info("RAW (filename + caption): %s", search_text[:200])
         else:
             search_text = caption
-            logger.info("RAW (caption): %s", search_text[:200])
+        # Do not persist or print raw Telegram captions/filenames in logs.
+        logger.info(
+            "Caption received: characters=%d filename_present=%s",
+            len(search_text),
+            bool(filename),
+        )
         logger.info("=" * 60)
 
         # Step 1: Try extraction on multiple variants
@@ -380,7 +389,7 @@ class Manager:
                 if isinstance(candidate, ExtractedContent):
                     if candidate.title:
                         extracted = candidate
-                        logger.debug(f"Extraction succeeded with variant #{idx}: {variant[:50]}...")
+                        logger.debug("Extraction succeeded with variant #%d", idx)
                         break
                 elif isinstance(candidate, dict):
                     if candidate.get("title"):
@@ -394,7 +403,7 @@ class Manager:
                             subtype=candidate.get("subtype"),
                             content_type=candidate.get("content_type"),
                         )
-                        logger.debug(f"Extraction succeeded (dict) with variant #{idx}: {variant[:50]}...")
+                        logger.debug("Extraction succeeded from dictionary variant #%d", idx)
                         break
             except Exception as e:
                 logger.debug(f"Extraction failed for variant #{idx}: {e}")
@@ -484,6 +493,12 @@ class Manager:
         # Provider selection
         if content_type == ContentType.MOVIE:
             providers = ["tmdb_movie"]
+        elif content_type == ContentType.ANIME:
+            # Anime-specific catalogues should be queried first. This avoids
+            # wasting several general catalogue calls for clearly-anime titles.
+            providers = ["anilist", "jikan", "tmdb_tv", "tvmaze"]
+        elif content_type == ContentType.TV:
+            providers = ["tmdb_tv", "tvmaze", "anilist", "jikan"]
         else:
             providers = ["tmdb_movie", "tmdb_tv", "tvmaze", "anilist", "jikan"]
 
@@ -492,6 +507,7 @@ class Manager:
             f"trying providers in order: {', '.join(providers)}"
         )
 
+        provider_errors = []
         for provider in providers:
             try:
                 result = self._search_and_format(provider, search_title, year)
@@ -525,13 +541,21 @@ class Manager:
                 else:
                     logger.debug(f"SEARCH: Provider {provider} returned no result for '{search_title}'")
             except Exception as e:
-                logger.warning(f"SEARCH: Provider {provider} failed for '{search_title}': {e}")
-                logger.debug(traceback.format_exc())
+                provider_errors.append((provider, type(e).__name__))
+                # Do not log raw exception strings or full tracebacks here: HTTP
+                # client exceptions can contain request URLs and credential query
+                # parameters. Provider/exception type is enough for operations.
+                logger.warning("SEARCH: Provider %s failed (%s)", provider, type(e).__name__)
                 continue
 
-        # If we reach here, no provider succeeded
-        logger.warning(f"SEARCH: No provider returned data for '{search_title}'")
-        logger.info("UPLOAD COMPLETE (failure)")
+        # No match is a normal outcome. Only retry the durable queue item when
+        # provider calls actually failed, not when providers returned empty results.
+        if provider_errors:
+            failed = ", ".join(f"{name}:{kind}" for name, kind in provider_errors)
+            raise MetadataProvidersUnavailable(f"Metadata providers unavailable: {failed}")
+
+        logger.info("SEARCH: No provider returned a match for the extracted title")
+        logger.info("UPLOAD COMPLETE (no match)")
         logger.info("=" * 60)
         return None
 
@@ -568,12 +592,13 @@ class Manager:
 
 
 # ------------------- Convenience function -------------------
+@lru_cache(maxsize=1)
 def get_manager() -> Manager:
-    """
-    Factory function to get a Manager instance with default dependencies.
+    """Return one reusable provider manager per process.
 
-    Returns:
-        Manager: Configured manager.
+    Reusing its HTTP sessions avoids creating four fresh connection pools for
+    every Telegram channel post. Provider calls are performed sequentially by
+    the dedicated queue worker.
     """
     return Manager()
 

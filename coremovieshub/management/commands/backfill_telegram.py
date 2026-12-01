@@ -266,9 +266,6 @@ class Command(BaseCommand):
         # unrelated loop and break the client).
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
-
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
         
         client = TelegramClient(session, int(api_id), api_hash)
         
@@ -280,6 +277,7 @@ class Command(BaseCommand):
             ))
         finally:
             loop.close()
+            asyncio.set_event_loop(None)
 
     # ------------------------------------------------------------------
     async def _run(self, client: TelegramClient, chat_id: str, opts):

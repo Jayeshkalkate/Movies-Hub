@@ -56,8 +56,10 @@ class ContentType(Enum):
 
 # ---------- Anime Keywords (global) ----------
 ANIME_KEYWORDS = {
-    "anime", "ova", "ona", "movie", "film", "special",
-    "season", "episode", "series", "tv", "show"
+    # Only anime-specific signals belong here. Generic words such as movie,
+    # film, series, season and show caused ordinary titles to be misclassified.
+    "anime", "ova", "ona", "isekai", "shonen", "shounen",
+    "shojo", "shoujo", "seinen", "josei", "manga adaptation",
 }
 
 
@@ -392,8 +394,13 @@ def detect(extracted: ExtractedContent) -> ContentType:
             logger.debug(f"Detected languages from title: {langs}")
 
     # 4. Season/episode present: TV or Anime
+    known_anime_phrase = any(
+        len(name) >= 6 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", title_lower)
+        for name in ANIME_TITLES
+    )
+
     if extracted.season is not None or extracted.episode is not None:
-        is_anime = (title_lower in ANIME_TITLES or any(kw in title_lower for kw in ANIME_KEYWORDS))
+        is_anime = (title_lower in ANIME_TITLES or known_anime_phrase or any(re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", title_lower) for kw in ANIME_KEYWORDS))
         if is_anime:
             subtype = detect_anime_subtype(title)
             extracted.subtype = subtype
@@ -404,13 +411,13 @@ def detect(extracted: ExtractedContent) -> ContentType:
             return ContentType.TV
 
     # 5. Anime detection (no season/ep)
-    if title_lower in ANIME_TITLES:
+    if title_lower in ANIME_TITLES or known_anime_phrase:
         extracted.subtype = detect_anime_subtype(title)
-        logger.info(f"Anime (exact match): '{title}', subtype={extracted.subtype}")
+        logger.info(f"Anime (known-title match): '{title}', subtype={extracted.subtype}")
         return ContentType.ANIME
 
     for keyword in ANIME_KEYWORDS:
-        if keyword in title_lower:
+        if re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", title_lower):
             extracted.subtype = detect_anime_subtype(title)
             logger.info(f"Anime (keyword '{keyword}'): '{title}', subtype={extracted.subtype}")
             return ContentType.ANIME

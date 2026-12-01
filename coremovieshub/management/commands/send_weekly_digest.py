@@ -17,6 +17,7 @@ from telegram import Bot
 
 from coremovieshub.models import TelegramDigestSubscription, TelegramMovie
 from coremovieshub.services.telegram_digest import build_weekly_digest
+from coremovieshub.utils.log_sanitizer import sanitize_external_error
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ class Command(BaseCommand):
                         sent += 1
                     except Exception as exc:  # Telegram errors are per-recipient.
                         failed += 1
-                        logger.warning("Weekly digest delivery failed for %s: %s", chat_id, exc)
+                        logger.warning("Weekly digest delivery failed for chat=%s (%s): %s", chat_id, type(exc).__name__, sanitize_external_error(exc, limit=500))
             return sent, failed
 
         sent, failed = async_to_sync(send_all)()

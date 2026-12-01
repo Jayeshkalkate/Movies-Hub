@@ -785,3 +785,46 @@ class UniverseMembership(models.Model):
         return f"{self.universe.name} #{self.watch_order}: {self.title}"
     
     
+
+# =====================================================
+# TELEGRAM WEBHOOK QUEUE
+# =====================================================
+
+class TelegramWebhookUpdate(models.Model):
+    """Durable inbox for Telegram webhook updates.
+
+    The public webhook only persists and acknowledges updates. A dedicated
+    worker performs bot handlers and external metadata lookups, keeping slow
+    provider APIs out of Gunicorn request workers.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+
+    update_id = models.BigIntegerField(unique=True)
+    payload = models.JSONField()
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True
+    )
+    attempts = models.PositiveSmallIntegerField(default=0)
+    available_at = models.DateTimeField(default=timezone.now, db_index=True)
+    locked_at = models.DateTimeField(blank=True, null=True)
+    processed_at = models.DateTimeField(blank=True, null=True)
+    last_error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(
+                fields=["status", "available_at", "created_at"],
+                name="tg_webhook_queue_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Telegram update {self.update_id} ({self.status})"

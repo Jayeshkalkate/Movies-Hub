@@ -97,7 +97,7 @@ NOISE_TAGS = [
     "Framestor", "ESiR", "CtrlHD", "DON", "HiDt", "PTP",
     "CRiSC", "iMAGiNE", "ROAR", "WAR", "MZ",
     # Other common
-    "Complete", "Series", "PROPER", "REPACK", "INTERNAL",
+    "Complete", "Series", "PROPER", "REPACK", "INTERNAL", "Uncensored", "Jap",
     # User-suggested additions
     "cleaned", "s print", "hq print", "hd print", "print",
     "themoviesboss", "vegamovies", "worldfree4u", "hdhub4u",
@@ -158,6 +158,16 @@ LANGUAGE_SET = {
     "indonesian", "thai", "vietnamese",
     "multi audio", "dual audio", "multi", "dual",
 }
+LANGUAGE_ABBREVIATIONS = {
+    "hin": "hindi", "hindi": "hindi",
+    "tel": "telugu", "tam": "tamil", "mal": "malayalam", "kan": "kannada",
+    "ben": "bengali", "mar": "marathi", "guj": "gujarati", "pan": "punjabi",
+    "urd": "urdu", "eng": "english", "fre": "french", "fra": "french",
+    "ger": "german", "deu": "german", "jpn": "japanese", "kor": "korean",
+    "spa": "spanish", "ita": "italian", "por": "portuguese", "rus": "russian",
+    "ara": "arabic", "chi": "chinese", "ind": "indonesian", "tha": "thai",
+    "vie": "vietnamese",
+}
 
 
 # -------------------------------------------------------------------
@@ -182,8 +192,11 @@ def is_likely_korean_drama(title: str) -> bool:
     """Return True if the title matches known Korean drama keywords."""
     if not title:
         return False
-    lower = title.lower()
-    return any(kw in lower for kw in KOREAN_DRAMA_KEYWORDS)
+    lower = title.casefold()
+    return any(
+        re.search(rf"(?<!\w){re.escape(kw.casefold())}(?!\w)", lower)
+        for kw in KOREAN_DRAMA_KEYWORDS
+    )
 
 
 # -------------------------------------------------------------------
@@ -321,12 +334,70 @@ def extract_languages(text: str) -> Optional[List[str]]:
             continue
         if re.search(rf"\b{re.escape(lang)}\b", text, re.IGNORECASE):
             found.add(lang.lower())
+    for abbreviation, canonical in LANGUAGE_ABBREVIATIONS.items():
+        if re.search(rf"\b{re.escape(abbreviation)}\b", text, re.IGNORECASE):
+            found.add(canonical)
     return sorted(found) if found else None
 
 
 # -------------------------------------------------------------------
 # 5. MAIN PARSER – enhanced with robust preprocessing
 # -------------------------------------------------------------------
+
+def _trim_caption_promotion(text: str) -> str:
+    """Remove common channel/uploader tails without discarding the title.
+
+    Telegram captions often append repeated title text, channel handles,
+    invitation links and credits after the actual release title.
+    """
+    if not text:
+        return ""
+    # Keep the first meaningful line, while allowing a short title + detail
+    # line when the first line is just a generic heading.
+    lines = [line.strip() for line in text.replace("\r", "\n").split("\n") if line.strip()]
+    if lines:
+        cleaned_lines = []
+        for line in lines:
+            if re.search(r"(?i)\b(join|follow|subscribe|powered\s+by|uploaded\s+by|files?\s+by|shared\s+by|contact\s+admin)\b", line):
+                line = re.split(
+                    r"(?i)\b(?:join|follow|subscribe|powered\s+by|uploaded\s+by|files?\s+by|shared\s+by|contact\s+admin)\b",
+                    line, maxsplit=1
+                )[0].strip()
+            line = re.sub(r"https?://\S+|t\.me/\S+|@\w+", " ", line, flags=re.I)
+            line = re.sub(r"\s+", " ", line).strip(" -|•")
+            if line:
+                cleaned_lines.append(line)
+        text = " ".join(cleaned_lines[:2]) if cleaned_lines else text
+    else:
+        text = text.strip()
+
+    # Remove a repeated title block (a common copied-caption defect).
+    # Captions may be up to several thousand characters. Keep this bounded: the
+    # previous all-starts/all-sizes/all-offsets search was cubic for long captions.
+    tokens = text.split()
+    normalized = [re.sub(r"[^\w]+", "", token.casefold()) for token in tokens]
+    max_size = min(len(tokens) // 2, 40)
+    first_positions_limit = min(8, len(tokens))
+    for size in range(max_size, 1, -1):
+        first_blocks = {}
+        for start in range(max(0, first_positions_limit - size + 1)):
+            signature = tuple(normalized[start:start + size])
+            if any(signature):
+                first_blocks.setdefault(signature, start)
+
+        duplicate_at = None
+        for second in range(1, len(tokens) - size + 1):
+            signature = tuple(normalized[second:second + size])
+            first = first_blocks.get(signature)
+            if first is not None and second - first >= size:
+                duplicate_at = second
+                break
+
+        if duplicate_at is not None:
+            tokens = tokens[:duplicate_at] + tokens[duplicate_at + size:]
+            break
+    return " ".join(tokens)
+
 
 def parse_movie(text: str) -> Dict[str, Any]:
     """
@@ -360,7 +431,13 @@ def parse_movie(text: str) -> Dict[str, Any]:
         }
 
     # ----- STEP 1: Normalize raw input -----
-    raw = text
+    raw = _trim_caption_promotion(text)
+    # Quality, language and year tags are often placed inside [] brackets.
+    # Capture them before removing release-group annotations below.
+    raw_quality = extract_quality(raw)
+    raw_year = extract_year(raw)
+    raw_languages = extract_languages(raw)
+    raw = re.sub(r"(?i)\bShiv\s+Tw4all\b", " ", raw)
 
     # Replace common separators with spaces (dots, underscores, dashes)
     raw = re.sub(r"[._\-]+", " ", raw)
@@ -379,8 +456,8 @@ def parse_movie(text: str) -> Dict[str, Any]:
     raw = re.sub(r"(?i)\bjoin\b.*", "", raw)
 
     # Remove bracket content that doesn't contain a year, but we'll do that later.
-    # First, we'll extract languages from this normalized raw (before cleaning)
-    languages = extract_languages(raw)   # <-- extract languages early
+    # Capture full words and common release abbreviations before bracket removal.
+    languages = extract_languages(raw) or raw_languages
 
     # Remove "Audio: ..." patterns (after language extraction)
     raw = re.sub(r"\bAudio\s*:\s*[^,]+(?:,\s*[^,]+)*", "", raw, flags=re.IGNORECASE)
@@ -390,16 +467,15 @@ def parse_movie(text: str) -> Dict[str, Any]:
     # But we'll extract year later from cleaned text.
     raw = re.sub(r"\[[^\]]*\]", " ", raw)
     raw = re.sub(r"\{[^}]*\}", " ", raw)
-    # Remove parentheses, but we'll keep them if they contain a year? Actually we'll remove all parentheses
-    raw = re.sub(r"\([^)]*\)", " ", raw)
+    # Drop descriptive parentheticals but preserve a standalone release year.
+    raw = re.sub(r"\((?!\s*(?:19|20)\d{2}\s*\))[^)]*\)", " ", raw)
 
     # Collapse multiple spaces
     raw = re.sub(r"\s+", " ", raw).strip()
 
-    # Truncate after the FIRST 4-digit year (to avoid extra text)
-    match = YEAR_PATTERN.search(raw)
-    if match:
-        raw = raw[:match.end()]
+    # Do not truncate at the year: release metadata such as Season 2,
+    # episode and quality commonly appears after the year. Promotional tails
+    # have already been stripped by _trim_caption_promotion().
 
     # ----- STEP 2: Clean the text (remove all noise tags) -----
     cleaned = clean_text(raw)
@@ -408,19 +484,21 @@ def parse_movie(text: str) -> Dict[str, Any]:
     # We'll just use cleaned.
 
     # ----- STEP 3: Extract metadata from cleaned (year, season, episode, quality) -----
-    year = extract_year(cleaned)
+    year = raw_year or extract_year(cleaned)
     if year is not None:
         # Remove the year itself from cleaned for title
         cleaned = re.sub(rf"\(?\b{year}\b\)?", "", cleaned)
         cleaned = re.sub(rf"\[?\b{year}\b\]?", "", cleaned)
 
     season, episode = extract_season_episode(cleaned)
-    # Remove season/episode patterns
+    # Remove season/episode patterns after extracting their values.
+    cleaned = re.sub(r"(?i)\bseason\s*\d{1,2}\b", "", cleaned)
+    cleaned = re.sub(r"(?i)\b(?:episode|ep)\s*\d{1,3}\b", "", cleaned)
     cleaned = re.sub(r'\b[Ss]\d+\b', '', cleaned)
     cleaned = re.sub(r'\b[Ee]\d+\b', '', cleaned)
     cleaned = re.sub(r'(?i)s\d+e\d+', '', cleaned)
 
-    quality = extract_quality(cleaned)
+    quality = raw_quality or extract_quality(cleaned)
     if quality is not None:
         cleaned = re.sub(rf"\b{re.escape(quality)}\b", "", cleaned, flags=re.IGNORECASE)
 

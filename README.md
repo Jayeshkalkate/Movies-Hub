@@ -48,8 +48,16 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open http://localhost:8000. The local Docker setup uses SQLite unless you set
-`DATABASE_URL`. When running without Docker:
+Open http://localhost:8000. Docker Compose starts a local PostgreSQL database
+so the database-backed Telegram queue behaves like production. To run the
+optional Telegram worker locally, configure Telegram/TMDb keys in `.env` and
+start the `telegram` Compose profile:
+
+```bash
+docker compose --profile telegram up --build
+```
+
+When running without Docker:
 
 ```bash
 python -m venv .venv
@@ -107,9 +115,10 @@ See `.env.example` for the complete list. Important optional settings:
   verification, admin, static-page and multiverse modules.
 - `coremovieshub/services/` — recommendations, universe linker,
   watch-provider lookup and Telegram digest formatting.
-- `coremovieshub/management/commands/` — backfills, Telegram setup and the
-  weekly digest command.
-- `coremovieshub/tests/` — universe-linker and Telegram digest tests.
+- `coremovieshub/management/commands/` — backfills, Telegram setup, the durable
+  Telegram webhook queue worker and the weekly digest command.
+- `coremovieshub/tests/` — webhook queue, caption parser, context processor,
+  metadata resilience, universe linker, ratings and watch-provider regression tests.
 - `templates/` — Django templates.
 - `.github/workflows/ci.yml` — Django checks, migration checks and tests.
 - `Dockerfile`, `docker-compose.yml` — containerized local/prod startup.
@@ -139,3 +148,38 @@ points crawlers to the sitemap and excludes admin, dashboard and account paths.
 - Added responsive poster float, glow, card entrance and hover motion, with `prefers-reduced-motion` support.
 
 After deploying, confirm the Render environment variable `SCENESEEK_BASE_URL` is set to `https://sceneseek-web.onrender.com` if it is explicitly configured in the service dashboard.
+
+## Telegram webhook processing (important)
+
+The webhook endpoint now only validates and saves Telegram updates to the
+`TelegramWebhookUpdate` database queue. It returns quickly; it no longer runs
+TMDb/TVMaze/AniList/Jikan requests inside a Gunicorn request.
+
+Render deploys one `movieshub-telegram-worker` Background Worker using:
+
+```bash
+python manage.py process_telegram_updates --poll-interval 2
+```
+
+Keep this worker at **one instance** because the bot uses Telegram
+`ConversationHandler` state. The worker retries transient failures up to five
+times with backoff and recovers updates left locked by a crashed worker.
+Updates at the final failed state can be inspected in Django Admin under
+**Telegram webhook updates**.
+
+After deploying, set/re-set the webhook once:
+
+```bash
+python manage.py set_webhook
+```
+
+The web and worker services must share the same `DATABASE_URL`,
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_SECRET`, `MAIN_CHANNEL_ID`, and
+`TELEGRAM_ADMIN_IDS`. Background Worker and Cron plans may incur Render charges.
+
+## Production security and provider keys
+
+Set `DEBUG=false` on Render. Production settings also force debug off when Render
+instance environment variables are present. TMDb API keys are redacted from
+request logs. If an API key has ever appeared in a shared log or screenshot,
+revoke it in the provider console and create a replacement.
