@@ -339,6 +339,11 @@ TELEGRAM_ADMIN_IDS = [
     if x.strip()
 ]
 
+# Process queued webhook updates inside the web process (needed on Render's free
+# plan, which has no background workers). Set to "false" if you run the dedicated
+# `process_telegram_updates` worker.
+TELEGRAM_INLINE_WORKER = os.getenv("TELEGRAM_INLINE_WORKER", "true").strip().lower() == "true"
+
 # Public invite URL of the main channel (used by verify.html)
 TELEGRAM_CHANNEL_URL = os.getenv("TELEGRAM_CHANNEL_URL", "")
 
@@ -483,7 +488,7 @@ ANILIST_URL = os.getenv(
 
 # ---- Google Gemini (AI Studio free tier) ----
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest").strip()
 
 if GEMINI_API_KEY:
     logger.info("Gemini AI search enabled (model=%s).", GEMINI_MODEL)

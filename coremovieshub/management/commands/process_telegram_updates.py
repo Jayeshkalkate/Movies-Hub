@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import timedelta
 
 from asgiref.sync import sync_to_async
@@ -75,6 +76,17 @@ def _claim_next_update():
         return {"id": job.pk, "payload": job.payload, "attempts": job.attempts}
 
 
+def _has_pending() -> bool:
+    from coremovieshub.models import TelegramWebhookUpdate
+
+    return TelegramWebhookUpdate.objects.filter(
+        status__in=[
+            TelegramWebhookUpdate.Status.PENDING,
+            TelegramWebhookUpdate.Status.PROCESSING,
+        ]
+    ).exists()
+
+
 def _get_job_error(job_id: int) -> str:
     from coremovieshub.models import TelegramWebhookUpdate
 
@@ -127,9 +139,12 @@ class Command(BaseCommand):
         poll_interval = max(0.5, min(float(options["poll_interval"]), 30.0))
         asyncio.run(self._run(setup_bot(), poll_interval, options["once"]))
 
-    async def _run(self, application, poll_interval: float, once: bool):
+    async def _run(self, application, poll_interval: float, once: bool, drain: bool = False):
         await application.initialize()
         self.stdout.write(self.style.SUCCESS("Telegram queue worker started."))
+        # drain mode (used by the in-process worker): stop once the queue is
+        # empty, but wait up to 2 minutes for jobs that are scheduled to retry.
+        wait_deadline = time.monotonic() + 120
         try:
             while True:
                 try:
@@ -144,8 +159,13 @@ class Command(BaseCommand):
                 if job is None:
                     if once:
                         return
+                    if drain:
+                        has_waiting = await sync_to_async(_has_pending, thread_sensitive=True)()
+                        if not has_waiting or time.monotonic() > wait_deadline:
+                            return
                     await asyncio.sleep(poll_interval)
                     continue
+                wait_deadline = time.monotonic() + 120
 
                 job_id = job["id"]
                 application.bot_data["_movieshub_queue_id"] = job_id

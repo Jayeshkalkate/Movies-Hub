@@ -38,19 +38,74 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _MODEL = None
-_DEFAULT_MODEL_NAME = "gemini-2.0-flash"     # current free tier
+_MODEL_NAME_IN_USE = None
+# Google retires models regularly (gemini-2.0-flash now returns 404). Try the
+# configured model first, then these fallbacks; override with GEMINI_MODEL.
+_DEFAULT_MODEL_NAME = "gemini-flash-latest"
+_FALLBACK_MODELS = ("gemini-2.5-flash", "gemini-3.8-flash", "gemini-2.5-flash-lite")
+_DISABLED_CACHE_KEY = "gemini:disabled"
+_DISABLED_TTL = 60 * 30                      # pause AI calls for 30 min after hard failure
 _PARSE_CACHE_TTL = 60 * 30                   # 30 minutes
 _RANK_CACHE_TTL = 60 * 15                    # 15 minutes
 _GENERATION_TIMEOUT_S = 20                   # hard cap per call
 _MAX_RANK_CANDIDATES = 30                    # keep prompt small
 
 
-def _model_name() -> str:
-    return (
+def _model_candidates() -> List[str]:
+    configured = (
         getattr(settings, "GEMINI_MODEL", None)
         or os.getenv("GEMINI_MODEL")
-        or _DEFAULT_MODEL_NAME
+        or ""
+    ).strip()
+    names: List[str] = []
+    # A retired default left in the environment must not keep breaking search.
+    for name in (configured, _DEFAULT_MODEL_NAME, *_FALLBACK_MODELS):
+        if name and name != "gemini-2.0-flash" and name not in names:
+            names.append(name)
+    return names
+
+
+def _model_name() -> str:
+    return _MODEL_NAME_IN_USE or _model_candidates()[0]
+
+
+def _is_model_gone(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return (
+        "404" in text
+        or "no longer available" in text
+        or "not found" in text
+        or "is not supported" in text
     )
+
+
+def _build_model(genai, name: str):
+    global _MODEL, _MODEL_NAME_IN_USE
+    _MODEL = genai.GenerativeModel(name)
+    _MODEL_NAME_IN_USE = name
+    logger.info("Gemini model ready: %s", name)
+    return _MODEL
+
+
+def _advance_model() -> bool:
+    """Switch to the next fallback model. Returns False when none are left."""
+    global _MODEL
+    names = _model_candidates()
+    try:
+        idx = names.index(_MODEL_NAME_IN_USE)
+    except ValueError:
+        idx = -1
+    if idx + 1 >= len(names):
+        return False
+    try:
+        import google.generativeai as genai
+
+        _build_model(genai, names[idx + 1])
+        return True
+    except Exception as exc:   # noqa: BLE001
+        logger.warning("Could not switch Gemini model: %s", exc)
+        _MODEL = None
+        return False
 
 
 def _get_model():
@@ -62,6 +117,8 @@ def _get_model():
     global _MODEL
     if _MODEL is not None:
         return _MODEL
+    if cache.get(_DISABLED_CACHE_KEY):
+        return None
 
     api_key = (
         getattr(settings, "GEMINI_API_KEY", None)
@@ -80,8 +137,7 @@ def _get_model():
 
     try:
         genai.configure(api_key=api_key)
-        _MODEL = genai.GenerativeModel(_model_name())
-        logger.info("Gemini model ready: %s", _model_name())
+        _build_model(genai, _model_candidates()[0])
     except Exception as exc:   # noqa: BLE001
         logger.error("Failed to initialise Gemini: %s", exc)
         return None
@@ -158,36 +214,50 @@ def _generate(model, prompt: str) -> Optional[str]:
     """
     Call Gemini with a small generation config and return the text, or None.
 
+    On "model retired / not found" errors it automatically moves to the next
+    fallback model; when every model fails AI features are paused for 30
+    minutes so pages stop paying for a doomed network call on every request.
+
     Never raises.
     """
-    try:
-        # GenerationConfig is optional; if unavailable we still work.
-        try:
-            from google.generativeai.types import GenerationConfig  # type: ignore
-
-            cfg = GenerationConfig(
-                temperature=0.1,
-                top_p=0.9,
-                max_output_tokens=1024,
-            )
-        except Exception:
-            cfg = None
-
-        kwargs = {"generation_config": cfg} if cfg else {}
-        resp = model.generate_content(prompt, **kwargs)
-
-        # Safety-filtered or otherwise empty responses raise on `.text`
-        try:
-            text = resp.text
-        except Exception as exc:   # noqa: BLE001
-            logger.warning("Gemini blocked/empty response: %s", exc)
-            return None
-
-        return (text or "").strip() or None
-
-    except Exception as exc:   # noqa: BLE001
-        logger.warning("Gemini call failed: %s", exc)
+    if cache.get(_DISABLED_CACHE_KEY):
         return None
+
+    try:
+        from google.generativeai.types import GenerationConfig  # type: ignore
+
+        cfg = GenerationConfig(temperature=0.1, top_p=0.9, max_output_tokens=1024)
+    except Exception:   # noqa: BLE001
+        cfg = None
+    kwargs = {"generation_config": cfg} if cfg else {}
+
+    for _attempt in range(len(_model_candidates()) + 1):
+        try:
+            try:
+                resp = model.generate_content(
+                    prompt, request_options={"timeout": _GENERATION_TIMEOUT_S}, **kwargs
+                )
+            except TypeError:
+                resp = model.generate_content(prompt, **kwargs)
+
+            # Safety-filtered or otherwise empty responses raise on `.text`
+            try:
+                text = resp.text
+            except Exception as exc:   # noqa: BLE001
+                logger.warning("Gemini blocked/empty response: %s", exc)
+                return None
+            return (text or "").strip() or None
+
+        except Exception as exc:   # noqa: BLE001
+            logger.warning("Gemini call failed: %s", str(exc)[:300])
+            if _is_model_gone(exc) and _advance_model():
+                model = _MODEL
+                continue
+            if _is_model_gone(exc) or "api key" in str(exc).lower() or "permission" in str(exc).lower():
+                cache.set(_DISABLED_CACHE_KEY, True, _DISABLED_TTL)
+                logger.error("Gemini disabled for 30 minutes; set GEMINI_MODEL / GEMINI_API_KEY correctly.")
+            return None
+    return None
 
 
 # ---------------------------------------------------------------------------

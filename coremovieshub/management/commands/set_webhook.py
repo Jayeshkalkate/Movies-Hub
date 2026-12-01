@@ -19,7 +19,17 @@ class Command(BaseCommand):
         try:
             response = requests.post(
                 url,
-                json={"url": webhook_url, "secret_token": settings.TELEGRAM_SECRET, "max_connections": 1},
+                json={
+                    "url": webhook_url,
+                    "secret_token": settings.TELEGRAM_SECRET,
+                    "max_connections": 1,
+                    # Telegram keeps the PREVIOUS list if this is omitted, which can
+                    # silently exclude channel posts. Always send it explicitly.
+                    "allowed_updates": [
+                        "message", "edited_message", "channel_post",
+                        "edited_channel_post", "callback_query", "my_chat_member",
+                    ],
+                },
                 timeout=(5, 15),
             )
             response.raise_for_status()

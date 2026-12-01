@@ -2,7 +2,7 @@ services:
   - type: web
     name: movieshub
     runtime: python
-    buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput
+    buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput && (python manage.py set_webhook || echo 'set_webhook skipped')
     startCommand: gunicorn movieshub.wsgi:application
     healthCheckPath: /healthz/
     envVars:
@@ -38,6 +38,12 @@ services:
         sync: false
       - key: TMDB_API_KEY
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
+      - key: TELEGRAM_INLINE_WORKER
+        value: "true"
 
   # One worker consumes the database-backed Telegram webhook queue. Keep one
   # instance so ConversationHandler message order/state remains consistent.

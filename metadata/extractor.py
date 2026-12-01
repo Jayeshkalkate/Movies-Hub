@@ -13,6 +13,7 @@ Public API:
 """
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any
 
@@ -50,6 +51,47 @@ class ExtractedContent:
     languages: List[str] = field(default_factory=list)
 
 
+
+# ---------- Release-name helpers ----------
+_YEAR_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
+_QUALITY_RE = re.compile(r"(?i)\b(?:4k|2160p|1440p|1080p|720p|576p|480p|360p)\b")
+_EXPLICIT_TV_RE = re.compile(
+    r"(?i)\bs\d{1,2}\s*e\d{1,3}\b|\bseason[\s\-_]*\d+|\bepisode[\s\-_]*\d+|\bep[\s\-_]*\d+\b"
+)
+_URL_RE = re.compile(r"(?i)https?://\S+|t\.me/\S+")
+_MENTION_RE = re.compile(r"@\w+")
+_NON_TITLE_RE = re.compile(r"[^\w\s&:'!?,\-]", re.UNICODE)
+
+
+def _title_before_year(text: str) -> Optional[str]:
+    """Return the title that precedes the release year, or None.
+
+    Release names put the title first and the year right after it:
+    ``Tom Dick and Harry 2006 Hindi 720p DvDRip x264 AC3 5 1 ESub``.
+    Everything after the year is release noise (audio layout "5 1", groups,
+    codecs...) which the generic parser sometimes leaves in the title and
+    which then makes the TMDB search fail.
+    """
+    if not text:
+        return None
+    cleaned = _URL_RE.sub(" ", text.replace("*", " "))
+    cleaned = re.sub(r"[._]+", " ", cleaned)
+    cleaned = _MENTION_RE.sub(" ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned or _EXPLICIT_TV_RE.search(cleaned):
+        return None
+
+    quality = _QUALITY_RE.search(cleaned)
+    limit = quality.start() if quality else len(cleaned)
+    candidates = [m for m in _YEAR_RE.finditer(cleaned) if m.start() < limit]
+    for match in reversed(candidates):
+        prefix = cleaned[: match.start()]
+        prefix = _NON_TITLE_RE.sub(" ", prefix)
+        prefix = re.sub(r"\s+", " ", prefix).strip(" -:,")
+        if re.search(r"[^\W_]", prefix):
+            return prefix[:200]
+    return None
+
 # ---------- Public API ----------
 def extract(text: str) -> ExtractedContent:
     """
@@ -79,11 +121,24 @@ def extract(text: str) -> ExtractedContent:
         logger.error("Metadata text parsing failed (%s)", type(e).__name__)
         data = {}
 
+    title = data.get("title")
+    season = data.get("season")
+    episode = data.get("episode")
+
+    # Movie-style release name (title + year, no explicit SxxEyy / "Season N"):
+    # trust the text before the year and drop spurious season/episode values
+    # that come from tokens such as "5 1" (audio), "10bit" or "DS4K".
+    prefix = _title_before_year(text) if data.get("year") else None
+    if prefix:
+        title = prefix
+        season = None
+        episode = None
+
     return ExtractedContent(
-        title=data.get("title"),
+        title=title,
         year=data.get("year"),
-        season=data.get("season"),
-        episode=data.get("episode"),
+        season=season,
+        episode=episode,
         quality=data.get("quality"),
         languages=data.get("languages") or [],
     )

@@ -95,4 +95,11 @@ def telegram_webhook(request):
         "Telegram update accepted: id=%s type=%s created=%s",
         update_id, kind, created,
     )
+    # Free-tier friendly: drain the queue in a background thread of this process.
+    try:
+        from ..services.inline_worker import kick
+
+        kick()
+    except Exception as exc:  # noqa: BLE001 - never fail the webhook ack
+        logger.warning("Could not start inline Telegram worker (%s)", type(exc).__name__)
     return JsonResponse({"status": "queued" if created else "duplicate"}, status=200)

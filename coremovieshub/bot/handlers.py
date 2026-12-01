@@ -246,7 +246,80 @@ def get_movies_by_title(query: str) -> List[TelegramMovie]:
 
 @sync_to_async
 def get_channel_by_chat_id(chat_id: str) -> Optional[TelegramChannel]:
-    return TelegramChannel.objects.select_related("category").filter(chat_id=chat_id).first()
+    channel = (
+        TelegramChannel.objects.select_related("category")
+        .filter(chat_id=chat_id)
+        .first()
+    )
+    if channel or str(chat_id) != str(getattr(settings, "MAIN_CHANNEL_ID", "") or ""):
+        return channel
+
+    # The configured main channel has no TelegramChannel row yet (the usual
+    # reason why posts "do not show on the website"): create it automatically.
+    category = Category.objects.filter(telegram_channel__isnull=True).order_by("name").first()
+    if category is None:
+        category, _ = Category.objects.get_or_create(
+            name="Movies", defaults={"description": "Auto-created for the main channel"}
+        )
+        if TelegramChannel.objects.filter(category=category).exists():
+            category = Category.objects.create(name="Telegram Uploads")
+    channel, _ = TelegramChannel.objects.get_or_create(
+        chat_id=str(chat_id),
+        defaults={"name": "MoviesHub Main Channel", "category": category},
+    )
+    logger.info("Auto-registered main Telegram channel %s -> category %s", chat_id, category.name)
+    return channel
+
+
+_PROMO_LINE_RE = re.compile(
+    r"(?i)^\W*(files?\s*by|join|powered\s*by|uploaded\s*by|shared\s*by|"
+    r"channel|group|support|share|follow|forwarded\s*from|downloaded\s*from)\b"
+)
+
+
+def clean_post_text(text: str) -> str:
+    """Strip markdown bold/italics, URLs and promo lines ("Files By @bot", "JOIN @x")."""
+    if not text:
+        return ""
+    kept = []
+    for line in text.replace("\r", "").split("\n"):
+        line = re.sub(r"https?://\S+|t\.me/\S+", " ", line)
+        line = line.replace("**", "").replace("__", "").replace("`", "")
+        line = line.strip()
+        if not line or _PROMO_LINE_RE.match(line):
+            continue
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
+def fallback_metadata(caption: str, filename: str, media) -> Optional[dict]:
+    """Metadata built from the caption/filename alone (no TMDB/TVMaze match)."""
+    try:
+        from metadata.extractor import extract
+
+        for text in (caption.split("\n")[0] if caption else "", filename, caption):
+            parsed = extract(text) if text else None
+            if parsed and parsed.title:
+                break
+        else:
+            parsed = None
+    except Exception:  # noqa: BLE001
+        parsed = None
+
+    title = (parsed.title if parsed else "") or ""
+    if not title:
+        title = (caption.split("\n")[0] if caption else "") or filename or ""
+        title = re.sub(r"[._]+", " ", title).strip()
+    if not title:
+        return None
+    return {
+        "title": title.strip()[:255],
+        "year": parsed.year if parsed else None,
+        "quality": (parsed.quality if parsed else "") or "",
+        "languages": [l.title() for l in (parsed.languages if parsed else [])],
+        "overview": "",
+        "_provider": "caption_only",
+    }
 
 
 # ------------------- Membership Verification -------------------
@@ -605,7 +678,8 @@ def save_movie_from_metadata(
     languages = metadata.get("languages") or []
     poster = metadata.get("poster") or metadata.get("poster_url")
     banner = metadata.get("backdrop") or metadata.get("backdrop_url") or poster
-    overview = metadata.get("overview") or metadata.get("description") or post.caption or ""
+    clean_caption_text = metadata.get("_clean_caption") or post.caption or ""
+    overview = metadata.get("overview") or metadata.get("description") or clean_caption_text
     rating = metadata.get("rating") or metadata.get("vote_average")
     release_date_str = metadata.get("release_date")
     tmdb_id = metadata.get("external_id") or metadata.get("tmdb_id")
@@ -675,7 +749,7 @@ def save_movie_from_metadata(
         "telegram_file_id": media.file_id,
         "telegram_message_link": message_link,
         "quality": quality,
-        "description": post.caption or "",
+        "description": clean_caption_text,
         "poster": poster,
         "banner": banner,
         "overview": overview,
@@ -739,12 +813,16 @@ async def handle_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE
         logger.warning("Channel not found: %s", chat_id)
         return
 
-    caption = post.caption or ""
+    raw_caption = post.caption or ""
+    caption = clean_post_text(raw_caption)
     filename = ""
     if hasattr(post, "document") and post.document:
         filename = post.document.file_name or ""
     elif hasattr(post, "video") and post.video:
         filename = getattr(post.video, "file_name", "") or ""
+    # Generic names such as "video.mp4" carry no title information.
+    if re.fullmatch(r"(?i)(video|vid|file|document)[\w\- ]*\.\w{2,4}", filename or ""):
+        filename = ""
 
     manager = get_manager()
     if manager is None:
@@ -759,10 +837,15 @@ async def handle_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE
     )
 
     if not metadata:
-        # A clean provider no-match is not transient. Mark the queue update
-        # processed instead of re-querying every external source five times.
-        logger.info("No metadata match for Telegram message id=%s; skipping catalogue save", post.message_id)
-        return
+        # No catalogue match (new release, regional film, CAM/HDTC rip...).
+        # Still publish the title from the caption so it shows on the website.
+        metadata = fallback_metadata(caption, filename, media)
+        if not metadata:
+            logger.info("No usable title for Telegram message id=%s; skipping", post.message_id)
+            return
+        logger.info("No catalogue match for message id=%s; saving from caption", post.message_id)
+
+    metadata["_clean_caption"] = caption
 
     # Save movie – synchronous, but wrapped with @sync_to_async
     await save_movie_from_metadata(post, channel, media, metadata)

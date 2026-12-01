@@ -21,3 +21,25 @@ Based on the Render logs and a full code review:
 Not changed: the Render dashboard start command `gunicorn movieshub.wsgi` still works as-is.
 Note: I could not run the Django test-suite in my sandbox (no network to install Django); all files compile and
 template/URL-name cross-checks pass. Run `python manage.py check && python manage.py test` once after deploying.
+
+
+## Round 2 (new logs + "forwarded channel posts don't show on the site")
+
+12. **Posts never reached the site.** Your logs contain no `POST /webhook/` at all and the queue consumer was a
+    separate *paid* Render worker. Now: `set_webhook` runs on every deploy (and always sends `allowed_updates`
+    incl. `channel_post`, which Telegram otherwise keeps from an older setting) and a built-in thread
+    (`services/inline_worker.py`, `TELEGRAM_INLINE_WORKER=true`) drains the queue inside the web service.
+13. **Posts without a TMDB match were silently dropped** (new 2026 releases, CAM/HDTC rips, Marathi films).
+    They are now saved from the caption (title/year/quality/language) and enriched later if matched.
+14. **Release names produced junk titles** ("Tom Dick and Harry 5 1 Lkf", "Blind Game ... season 4 episode 10"). The
+    title is now the text before the year; false season/episode values (from "5 1", "10bit", "DS4K") are dropped.
+15. **Promo lines** ("Files By @bot", "JOIN @x", "POWERED BY @y", `**bold**`) are stripped before parsing/storing.
+16. **Main channel not registered?** If `MAIN_CHANNEL_ID` has no Telegram Channel row it is created automatically.
+17. **Gemini 404** (`gemini-2.0-flash` retired): default is `gemini-flash-latest`, with automatic fallback to other
+    models and a 30-minute pause after a hard failure, so pages no longer make a failing API call on every view.
+    If you set `GEMINI_MODEL` in the Render dashboard, change it (or delete it).
+18. Tests: `tests/test_channel_post_parsing.py`.
+
+Posts forwarded BEFORE the webhook worked are not replayed by Telegram. Re-forward them, or run
+`python manage.py backfill_telegram` (needs TELEGRAM_API_ID / TELEGRAM_API_HASH / TELEGRAM_USER_SESSION).
+Make sure the bot is an **admin of the channel**, otherwise Telegram sends it no channel posts.
