@@ -17,3 +17,22 @@ max_requests = 1000
 max_requests_jitter = 100
 accesslog = "-"
 errorlog = "-"
+
+
+def post_worker_init(worker):
+    """After the Django app is loaded in the worker: register the Telegram webhook."""
+    import threading
+
+    def _run():
+        try:
+            from django.conf import settings
+
+            if settings.DEBUG:
+                return
+            from coremovieshub.services.webhook_setup import ensure_webhook
+
+            ensure_webhook()
+        except Exception as exc:  # noqa: BLE001 - never block the web worker
+            worker.log.warning("Telegram webhook auto-setup failed: %s", type(exc).__name__)
+
+    threading.Thread(target=_run, name="telegram-webhook-setup", daemon=True).start()

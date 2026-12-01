@@ -43,3 +43,11 @@ template/URL-name cross-checks pass. Run `python manage.py check && python manag
 Posts forwarded BEFORE the webhook worked are not replayed by Telegram. Re-forward them, or run
 `python manage.py backfill_telegram` (needs TELEGRAM_API_ID / TELEGRAM_API_HASH / TELEGRAM_USER_SESSION).
 Make sure the bot is an **admin of the channel**, otherwise Telegram sends it no channel posts.
+
+
+## Round 3
+19. Your Render service uses *dashboard* build/start commands, so the `render.yaml` `set_webhook` step never ran
+    (logs show no `POST /webhook/` at all). The web service now registers the webhook itself on every start
+    (`services/webhook_setup.py`, called from `gunicorn.conf.py`) and logs `Telegram webhook ok=... pending=... last_error=...`.
+20. `backfill_telegram` auto-creates the channel row and refuses bot-token logins (bots cannot read history).
+21. Unregistered channel posts now log exactly which `MAIN_CHANNEL_ID` to set.

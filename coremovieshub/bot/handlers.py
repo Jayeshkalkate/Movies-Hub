@@ -810,7 +810,10 @@ async def handle_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE
     chat_id = str(post.chat.id)
     channel = await get_channel_by_chat_id(chat_id)
     if not channel:
-        logger.warning("Channel not found: %s", chat_id)
+        logger.warning(
+            "Channel %s is not registered: set MAIN_CHANNEL_ID=%s in Render (or add it in Django admin).",
+            chat_id, chat_id,
+        )
         return
 
     raw_caption = post.caption or ""

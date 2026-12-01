@@ -83,6 +83,20 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 @sync_to_async
+def _create_channel(chat_id: str) -> TelegramChannel:
+    from coremovieshub.models import Category
+
+    category = Category.objects.filter(telegram_channel__isnull=True).order_by("name").first()
+    if category is None:
+        category, _ = Category.objects.get_or_create(name="Telegram Uploads")
+    channel, _ = TelegramChannel.objects.get_or_create(
+        chat_id=str(chat_id),
+        defaults={"name": f"Channel {chat_id}"[:100], "category": category},
+    )
+    return channel
+
+
+@sync_to_async
 def _get_channel(chat_id: str) -> Optional[TelegramChannel]:
     return (
         TelegramChannel.objects
@@ -287,13 +301,26 @@ class Command(BaseCommand):
             f"Logged in as {me.username or me.first_name} (id={me.id})."
         ))
 
-        channel = await _get_channel(chat_id)
-        if not channel:
+        if getattr(me, "bot", False):
             await client.disconnect()
             raise CommandError(
-                f"No TelegramChannel row found with chat_id={chat_id}. "
-                "Create it in Django admin first (Channel → Category)."
+                "You logged in with a BOT token. Bots cannot read channel history. "
+                "Run again and enter YOUR OWN phone number with country code "
+                "(example: +919876543210), not a bot token."
             )
+
+        channel = await _get_channel(chat_id)
+        if not channel and not opts["dry_run"]:
+            channel = await _create_channel(chat_id)
+            self.stdout.write(self.style.WARNING(
+                f"Created TelegramChannel row for {chat_id} automatically."
+            ))
+        elif not channel:
+            self.stdout.write(self.style.WARNING(
+                f"(dry run) TelegramChannel {chat_id} does not exist yet; it will be created on a real run."
+            ))
+            await client.disconnect()
+            return
 
         self.stdout.write(self.style.SUCCESS(f"Backfilling: {channel.name}"))
         if opts["dry_run"]:
