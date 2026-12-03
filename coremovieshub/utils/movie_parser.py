@@ -131,6 +131,24 @@ NOISE_TAGS = [
 # Year pattern (captures 4-digit year) – we'll use this to find the first occurrence
 YEAR_PATTERN = re.compile(r"\b((?:19|20)\d{2})\b")
 
+# Explicit TV markers (S05E08, S05, Season 5, Episode 8). In release names and
+# Telegram captions the title always precedes these markers.
+TV_MARKER_PATTERN = re.compile(
+    r"(?i)\b(?:s\d{1,2}\s*e\d{1,3}|s\d{1,2}|season\s*\d{1,2}|(?:episode|ep)\s*\d{1,3})\b"
+)
+
+# Field labels added by uploader bots ("File Name: ...", "Audio: Hindi", ...).
+FIELD_LABEL_PATTERN = re.compile(
+    r"(?i)\b(?:file\s*name|filename|audio|languages?|subtitles?|size|quality|format|source|runtime|duration)\s*[:=]"
+)
+
+# Audio channel layouts. Separators were already turned into spaces, so
+# "DDP5.1" arrives as "DDP5 1" and a bare "5.1" as "5 1".
+AUDIO_LAYOUT_PATTERN = re.compile(
+    r"(?i)\b(?:ddp?|dd\+|aac|ac3|eac3|dts(?:\s*hd)?|truehd|atmos|flac|opus|dolby)\s*[1-9]\s?[. ]\s?[01](?!\w)"
+)
+BARE_SURROUND_PATTERN = re.compile(r"(?<![\w.])[57][. ]1(?![\w.])")
+
 # Season/Episode patterns – expanded to support more formats
 SEASON_PATTERN = re.compile(r"(?i)(?:season|s)[\s\-_]*(\d{1,2})")
 EPISODE_PATTERN = re.compile(r"(?i)(?:episode|ep|e)[\s\-_]*(\d{1,2})")
@@ -229,6 +247,9 @@ def clean_text(text: str) -> str:
     # Remove file sizes and bitrates
     text = FILESIZE_PATTERN.sub("", text)
     text = BITRATE_PATTERN.sub("", text)
+    # Remove audio channel layouts such as "DDP 5 1" / "AAC 5.1" / bare "5 1"
+    text = AUDIO_LAYOUT_PATTERN.sub("", text)
+    text = BARE_SURROUND_PATTERN.sub("", text)
     # Remove codecs (video/audio/container)
     text = CODEC_PATTERN.sub("", text)
     # Remove all noise tags (case‑insensitive, word boundaries)
@@ -399,6 +420,49 @@ def _trim_caption_promotion(text: str) -> str:
     return " ".join(tokens)
 
 
+def _title_before_markers(
+    raw: str,
+    year: Optional[int],
+    quality: Optional[str],
+    languages: Optional[List[str]],
+) -> Optional[str]:
+    """Return the title that precedes the first TV marker or field label.
+
+    Uploader captions look like ``Show S05E08 1080p ... File Name: Show ...
+    Audio: Hindi``. Everything after the first season/episode marker or the
+    first "File Name:"-style label is release noise or a repeated copy of the
+    title, so the text *before* it is the real title. Returns None when no
+    usable prefix exists (for example ``Season 2 Episode 8 of Some Show``).
+    """
+    if not raw:
+        return None
+
+    cuts = sorted(
+        {m.start() for m in TV_MARKER_PATTERN.finditer(raw)}
+        | {m.start() for m in FIELD_LABEL_PATTERN.finditer(raw)}
+    )
+    for cut in cuts:
+        if cut <= 0:
+            continue
+        # A marker already sits before this cut (e.g. "Season 2 Ep 8 of Show"),
+        # so the title is not in front of the markers; keep the old behaviour.
+        if TV_MARKER_PATTERN.search(raw[:cut]):
+            continue
+        prefix = clean_text(raw[:cut])
+        if year is not None:
+            prefix = re.sub(rf"\(?\b{year}\b\)?", "", prefix)
+        if quality:
+            prefix = re.sub(rf"\b{re.escape(quality)}\b", "", prefix, flags=re.IGNORECASE)
+        for lang in languages or []:
+            prefix = re.sub(rf"\b{re.escape(lang)}\b", "", prefix, flags=re.IGNORECASE)
+        prefix = re.sub(r"(?i)\b(?:dual|multi)\s+audio\b", "", prefix)
+        prefix = re.sub(r"\s*[~+|/]\s*", " ", prefix)
+        prefix = re.sub(r"\s+", " ", prefix).strip(" -_:|,")
+        if len(re.findall(r"[^\W\d_]", prefix)) >= 2:
+            return prefix
+    return None
+
+
 def parse_movie(text: str) -> Dict[str, Any]:
     """
     Parse a movie caption/filename and return a dictionary with:
@@ -515,6 +579,12 @@ def parse_movie(text: str) -> Dict[str, Any]:
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     title = cleaned if cleaned else None
 
+    # The title always comes before the first season/episode marker or
+    # "File Name:"-style label; later text is noise or a repeated copy.
+    prefix_title = _title_before_markers(raw, year, quality, languages)
+    if prefix_title:
+        title = prefix_title
+
     # Fallback: if title is empty, try to use the original raw without bracketed content
     if not title and text:
         fallback = text
@@ -531,8 +601,11 @@ def parse_movie(text: str) -> Dict[str, Any]:
         title = re.sub(r"^[\s\-_]+|[\s\-_]+$", "", title)
         # Remove trailing colon, dash, pipe, etc.
         title = re.sub(r"[-_:|]+$", "", title).strip()
+        # Drop leftover uploader labels ("File Name:", trailing "Audio")
+        title = re.sub(r"(?i)\bfile\s*name\b\s*:?", " ", title)
+        title = re.sub(r"(?i)(?<=\S)\s+audio\s*:?$", "", title)
         # Collapse multiple spaces
-        title = re.sub(r"\s{2,}", " ", title)
+        title = re.sub(r"\s{2,}", " ", title).strip()
         # Capitalize each word (using string.capwords)
         title = smart_title(title)
         # Remove duplicate consecutive words (case-insensitive)

@@ -26,6 +26,8 @@ All external dependencies are injected via constructor for testability.
 import asyncio
 import logging
 import re
+import threading
+import time
 from functools import lru_cache
 from typing import Optional, Dict, Any, Callable, List
 
@@ -84,7 +86,48 @@ logger = logging.getLogger(__name__)
 
 
 class MetadataProvidersUnavailable(RuntimeError):
-    """Raised when every attempted metadata source failed at transport/API level."""
+    """Raised when the metadata lookup could not be completed because providers
+    failed at transport/API level (not when providers simply found no match)."""
+
+
+# ---------------------------------------------------------------------
+# Provider health: an anime fallback catalogue (Jikan/AniList) that fails at
+# transport level (network unreachable, timeout, 5xx) is skipped for a short
+# cooldown so one dead catalogue does not add ~16 s to every Telegram post.
+# Primary catalogues (TMDb, TVMaze) are never put in cooldown: queue retries
+# must always really try them. Keep this shorter than the queue retry backoff
+# window so a retried item is not exhausted by skips alone.
+# ---------------------------------------------------------------------
+PROVIDER_COOLDOWN_SECONDS = 60
+
+# Anime catalogues are only a fallback for non-anime content. If they are down
+# but the primary catalogues answered "no match", the post is simply unmatched;
+# retrying the whole queue item cannot change that.
+FALLBACK_ONLY_PROVIDERS = frozenset({"anilist", "jikan"})
+
+_provider_down_until: Dict[str, float] = {}
+_provider_lock = threading.Lock()
+
+
+def _provider_in_cooldown(provider: str) -> bool:
+    with _provider_lock:
+        until = _provider_down_until.get(provider)
+        if until is None:
+            return False
+        if time.monotonic() >= until:
+            _provider_down_until.pop(provider, None)
+            return False
+        return True
+
+
+def _mark_provider_down(provider: str) -> None:
+    with _provider_lock:
+        _provider_down_until[provider] = time.monotonic() + PROVIDER_COOLDOWN_SECONDS
+
+
+def _mark_provider_up(provider: str) -> None:
+    with _provider_lock:
+        _provider_down_until.pop(provider, None)
 
 
 
@@ -508,9 +551,16 @@ class Manager:
         )
 
         provider_errors = []
+        answered = []  # providers that responded (with a match or "no results")
         for provider in providers:
+            if _provider_in_cooldown(provider):
+                provider_errors.append((provider, "SkippedCooldown"))
+                logger.info("SEARCH: Skipping %s (recent transport failure, cooling down)", provider)
+                continue
             try:
                 result = self._search_and_format(provider, search_title, year)
+                _mark_provider_up(provider)
+                answered.append(provider)
                 if result:
                     # Clean and validate the metadata before caching
                     result = self._clean_metadata(result, extracted)
@@ -542,6 +592,13 @@ class Manager:
                     logger.debug(f"SEARCH: Provider {provider} returned no result for '{search_title}'")
             except Exception as e:
                 provider_errors.append((provider, type(e).__name__))
+                if "NotFound" in type(e).__name__:
+                    # A 404 is an answer ("no such title"), not an outage.
+                    provider_errors.pop()
+                    answered.append(provider)
+                    continue
+                if provider in FALLBACK_ONLY_PROVIDERS:
+                    _mark_provider_down(provider)
                 # Do not log raw exception strings or full tracebacks here: HTTP
                 # client exceptions can contain request URLs and credential query
                 # parameters. Provider/exception type is enough for operations.
@@ -550,9 +607,14 @@ class Manager:
 
         # No match is a normal outcome. Only retry the durable queue item when
         # provider calls actually failed, not when providers returned empty results.
-        if provider_errors:
+        ignorable = FALLBACK_ONLY_PROVIDERS if content_type != ContentType.ANIME else frozenset()
+        critical_errors = [(n, k) for n, k in provider_errors if n not in ignorable]
+        if provider_errors and (critical_errors or not answered):
             failed = ", ".join(f"{name}:{kind}" for name, kind in provider_errors)
             raise MetadataProvidersUnavailable(f"Metadata providers unavailable: {failed}")
+        if provider_errors:
+            skipped = ", ".join(f"{name}:{kind}" for name, kind in provider_errors)
+            logger.warning("SEARCH: Fallback providers unavailable (%s); treating as no match", skipped)
 
         logger.info("SEARCH: No provider returned a match for the extracted title")
         logger.info("UPLOAD COMPLETE (no match)")
