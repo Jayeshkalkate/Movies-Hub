@@ -94,6 +94,7 @@ DEFAULT_ANIME_TITLES = {
     "kuroko no basket", "free!", "yuri on ice", "sk8 the infinity",
     "given", "banana fish", "no. 6", "sarazanmai", "devilman crybaby",
     "beastars", "bna", "great pretender", "carole & tuesday",
+    "apocalypse bringer mynoghra",
     "dorohedoro", "made in abyss", "the promised neverland",
     "yakusoku no neverland", "erased", "boku dake ga inai machi",
     "steins;gate 0", "psycho-pass", "monster", "pluto", "20th century boys",

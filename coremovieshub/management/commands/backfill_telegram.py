@@ -170,9 +170,17 @@ def _save_movie(channel: TelegramChannel, message, metadata: dict):
 
     defaults = {
         "title": (metadata.get("title") or "Untitled")[:300],
-        "content_type": metadata.get("content_type") or "movie",
+        "content_type": (
+            "series" if str(metadata.get("content_type") or "").lower() in {"tv", "tvshow", "series"}
+            else str(metadata.get("content_type") or "movie").lower()
+            if str(metadata.get("content_type") or "movie").lower() in {"movie", "anime", "documentary"}
+            else "series" if metadata.get("season") is not None or metadata.get("episode") is not None
+            else "movie"
+        ),
         "category": channel.category,
         "year": metadata.get("year"),
+        "season": metadata.get("season"),
+        "episode": metadata.get("episode"),
         "quality": metadata.get("quality") or "",
         "description": (message.message or "")[:5000],
         "poster": metadata.get("poster") or "",
@@ -384,13 +392,31 @@ class Command(BaseCommand):
 
                 if not metadata:
                     parsed = parse_movie(caption) if caption else {}
+                    content_type = "series" if parsed.get("season") is not None or parsed.get("episode") is not None else "movie"
+                    # Reuse the same detector as the live webhook so an anime
+                    # season still gets anime-first classification when the
+                    # metadata providers have no match or are temporarily down.
+                    if caption:
+                        try:
+                            from metadata.extractor import extract
+                            from metadata.detector import ContentType, detect
+
+                            detected = detect(extract(caption))
+                            if detected == ContentType.ANIME:
+                                content_type = "anime"
+                            elif detected == ContentType.TV:
+                                content_type = "series"
+                        except Exception:  # noqa: BLE001
+                            pass
                     metadata = {
                         "title": parsed.get("title") or "Untitled",
                         "year": parsed.get("year"),
+                        "season": parsed.get("season"),
+                        "episode": parsed.get("episode"),
                         "quality": parsed.get("quality"),
                         "languages": parsed.get("languages") or [],
                         "overview": caption[:400],
-                        "content_type": "movie",
+                        "content_type": content_type,
                         "source": "fallback",
                     }
 

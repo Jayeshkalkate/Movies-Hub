@@ -1131,8 +1131,10 @@
             position: absolute; inset: auto 0 0 0;
             padding: 3.2rem .8rem .8rem;
             background: linear-gradient(to top, rgba(0,0,0,.96) 22%, rgba(0,0,0,.72) 58%, transparent);
-            transform: translateY(101%);
-            opacity: 0;
+            /* Keep the title visible on touch screens and in the default
+               rail view; hover still adds the card lift and stronger glow. */
+            transform: translateY(0);
+            opacity: 1;
             transition: transform .38s var(--mh-ease), opacity .3s var(--mh-ease);
         }
         .mh-card:hover .mh-card__overlay,

@@ -6,8 +6,9 @@ never reach the website. This module starts ONE short-lived daemon thread per
 web process that drains the queue and exits when it is empty.
 
 Disable with ``TELEGRAM_INLINE_WORKER=false`` if you run the dedicated
-``python manage.py process_telegram_updates`` worker instead (running both is
-still safe: jobs are claimed atomically).
+``python manage.py process_telegram_updates`` worker instead. Do not run both
+consumers together: row claims prevent duplicate processing, but two consumers
+can process successive updates concurrently and therefore out of Telegram order.
 """
 
 from __future__ import annotations

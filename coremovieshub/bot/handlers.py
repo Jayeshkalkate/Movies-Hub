@@ -312,11 +312,27 @@ def fallback_metadata(caption: str, filename: str, media) -> Optional[dict]:
         title = re.sub(r"[._]+", " ", title).strip()
     if not title:
         return None
+    detected_type = "movie"
+    if parsed:
+        try:
+            from metadata.detector import ContentType, detect
+
+            content_type = detect(parsed)
+            if content_type == ContentType.ANIME:
+                detected_type = "anime"
+            elif content_type == ContentType.TV:
+                detected_type = "series"
+        except Exception:  # noqa: BLE001 - caption fallback must remain usable
+            if parsed.season is not None or parsed.episode is not None:
+                detected_type = "series"
     return {
         "title": title.strip()[:255],
         "year": parsed.year if parsed else None,
         "quality": (parsed.quality if parsed else "") or "",
         "languages": [l.title() for l in (parsed.languages if parsed else [])],
+        "content_type": detected_type,
+        "season": parsed.season if parsed else None,
+        "episode": parsed.episode if parsed else None,
         "overview": "",
         "_provider": "caption_only",
     }
@@ -685,6 +701,16 @@ def save_movie_from_metadata(
     tmdb_id = metadata.get("external_id") or metadata.get("tmdb_id")
     runtime = metadata.get("runtime")
     genres = metadata.get("genres")
+    season = metadata.get("season")
+    episode = metadata.get("episode")
+
+    raw_content_type = str(metadata.get("content_type") or "movie").lower()
+    if raw_content_type in {"tv", "tvshow", "series"}:
+        content_type = "series"
+    elif raw_content_type in {"anime", "documentary"}:
+        content_type = raw_content_type
+    else:
+        content_type = "series" if season is not None or episode is not None else "movie"
 
     # Trailer — direct URL or YouTube key, per what the manager returned.
     trailer_url = _extract_trailer_url(metadata)
@@ -711,6 +737,15 @@ def save_movie_from_metadata(
         runtime = int(runtime) if runtime is not None else None
     except (TypeError, ValueError):
         runtime = None
+
+    try:
+        season = int(season) if season is not None else None
+    except (TypeError, ValueError):
+        season = None
+    try:
+        episode = int(episode) if episode is not None else None
+    except (TypeError, ValueError):
+        episode = None
 
     # Duration
     if runtime:
@@ -742,10 +777,12 @@ def save_movie_from_metadata(
 
     defaults = {
         "title": title,
-        "content_type": "movie",
+        "content_type": content_type,
         "category": channel.category,
         "release_date": release_date,
         "year": year,
+        "season": season,
+        "episode": episode,
         "telegram_file_id": media.file_id,
         "telegram_message_link": message_link,
         "quality": quality,

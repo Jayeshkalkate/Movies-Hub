@@ -339,9 +339,9 @@ TELEGRAM_ADMIN_IDS = [
     if x.strip()
 ]
 
-# Process queued webhook updates inside the web process (needed on Render's free
-# plan, which has no background workers). Set to "false" if you run the dedicated
-# `process_telegram_updates` worker.
+# Process queued webhook updates inside the web process only when no
+# dedicated `process_telegram_updates` worker is configured (for example, on a
+# free Render plan without background workers). Never run both consumers.
 TELEGRAM_INLINE_WORKER = os.getenv("TELEGRAM_INLINE_WORKER", "true").strip().lower() == "true"
 
 # Public invite URL of the main channel (used by verify.html)

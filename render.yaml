@@ -43,7 +43,10 @@ services:
       - key: GEMINI_MODEL
         value: gemini-flash-latest
       - key: TELEGRAM_INLINE_WORKER
-        value: "true"
+        # A dedicated queue worker is declared below.  Keep the web process
+        # from starting a second consumer so channel posts are handled in
+        # order and ConversationHandler state is not raced across processes.
+        value: "false"
 
   # One worker consumes the database-backed Telegram webhook queue. Keep one
   # instance so ConversationHandler message order/state remains consistent.

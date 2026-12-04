@@ -2,6 +2,7 @@ from django.test import SimpleTestCase
 
 from coremovieshub.bot.handlers import clean_post_text, fallback_metadata
 from metadata.extractor import extract
+from metadata.detector import ContentType, detect
 
 
 class ChannelPostParsingTests(SimpleTestCase):
@@ -29,7 +30,38 @@ class ChannelPostParsingTests(SimpleTestCase):
         parsed = extract("Breaking Bad 2008 Season 2 1080p WEB-DL")
         self.assertEqual(parsed.season, 2)
 
+    def test_year_before_season_marker_does_not_erase_season(self):
+        parsed = extract("Panchayat 2020 S01 COMBINED 720p AMZN WEB-DL Hindi")
+        self.assertEqual(parsed.title, "Panchayat")
+        self.assertEqual(parsed.season, 1)
+        self.assertEqual(detect(parsed), ContentType.TV)
+
+    def test_filename_label_is_not_part_of_catalogue_title(self):
+        parsed = extract(
+            "File name:- Mr and Mrs Khiladi 1997 720p x264 HDRip Hindi mkv\n"
+            "Audio: Hindi"
+        )
+        self.assertEqual(parsed.title, "Mr and Mrs Khiladi")
+        self.assertEqual(parsed.year, 1997)
+
+    def test_mynoghra_is_detected_as_anime(self):
+        parsed = extract(
+            "Apocalypse Bringer Mynoghra World Conquest Starts with the "
+            "Civilization of Ruin S01 E01 E07 COMBINED 1080p Japanese"
+        )
+        self.assertEqual(parsed.season, 1)
+        self.assertEqual(parsed.episode, 1)
+        self.assertEqual(detect(parsed), ContentType.ANIME)
+
     def test_fallback_metadata_without_catalogue_match(self):
         meta = fallback_metadata("Pratap 2026 1080p HDTC Hindi Clean x264 Ag", "", None)
         self.assertEqual(meta["title"], "Pratap")
         self.assertEqual(meta["year"], 2026)
+
+    def test_fallback_keeps_tv_season_and_type(self):
+        meta = fallback_metadata(
+            "Panchayat 2020 S01 COMBINED 720p AMZN WEB-DL Hindi", "", None
+        )
+        self.assertEqual(meta["title"], "Panchayat")
+        self.assertEqual(meta["content_type"], "series")
+        self.assertEqual(meta["season"], 1)

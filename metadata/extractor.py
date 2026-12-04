@@ -56,7 +56,10 @@ class ExtractedContent:
 _YEAR_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
 _QUALITY_RE = re.compile(r"(?i)\b(?:4k|2160p|1440p|1080p|720p|576p|480p|360p)\b")
 _EXPLICIT_TV_RE = re.compile(
-    r"(?i)\bs\d{1,2}\s*e\d{1,3}\b|\bseason[\s\-_]*\d+|\bepisode[\s\-_]*\d+|\bep[\s\-_]*\d+\b"
+    # A season-only marker (S01) is just as important as S01E02.  Without it,
+    # the "title before year" fallback below treated releases such as
+    # "Panchayat 2020 S01 ..." as movies and discarded the season number.
+    r"(?i)\bs\d{1,2}(?:\s*e\d{1,3})?\b|\bseason[\s\-_]*\d+|\bepisode[\s\-_]*\d+|\bep[\s\-_]*\d+\b"
 )
 _URL_RE = re.compile(r"(?i)https?://\S+|t\.me/\S+")
 _MENTION_RE = re.compile(r"@\w+")
@@ -74,7 +77,26 @@ def _title_before_year(text: str) -> Optional[str]:
     """
     if not text:
         return None
-    cleaned = _URL_RE.sub(" ", text.replace("*", " "))
+    # Uploader bots commonly prepend a field label and put audio details on a
+    # second line, e.g. "File name:- Mr and Mrs Khiladi 1997 ...\nAudio: Hindi".
+    # Only the first meaningful line is release-name material.  Strip the
+    # filename label before searching for the year so it cannot leak into the
+    # catalogue query title.
+    lines = [line.strip() for line in text.replace("\r", "\n").split("\n") if line.strip()]
+    if not lines:
+        return None
+    cleaned = lines[0].replace("*", " ")
+    cleaned = re.sub(
+        r"(?i)^\s*(?:file\s*name|filename)\s*[:=\-]+\s*", "", cleaned
+    )
+    # Stop at inline uploader metadata appended after the actual title.
+    field_label = re.search(
+        r"(?i)\b(?:audio|subtitles?|size|quality|format|source|runtime|duration)\s*[:=]",
+        cleaned,
+    )
+    if field_label:
+        cleaned = cleaned[:field_label.start()]
+    cleaned = _URL_RE.sub(" ", cleaned)
     cleaned = re.sub(r"[._]+", " ", cleaned)
     cleaned = _MENTION_RE.sub(" ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
@@ -131,8 +153,6 @@ def extract(text: str) -> ExtractedContent:
     prefix = _title_before_year(text) if data.get("year") else None
     if prefix:
         title = prefix
-        season = None
-        episode = None
 
     return ExtractedContent(
         title=title,

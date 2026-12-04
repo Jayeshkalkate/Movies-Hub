@@ -104,10 +104,9 @@
             <div class="mh-showcase-poster mh-showcase-poster--{{ forloop.counter }}">
               {% if movie.poster %}
                 <img src="{{ movie.poster }}" alt="" loading="lazy"
-                     onerror="this.style.display='none';this.nextElementSibling.hidden=false;">
-                <div class="mh-showcase-poster__fallback" hidden><i class="fas fa-film"></i></div>
+                     onerror="this.onerror=null;this.src='{% static 'images/no-poster.jpg' %}';">
               {% else %}
-                <div class="mh-showcase-poster__fallback"><i class="fas fa-film"></i></div>
+                <img src="{% static 'images/no-poster.jpg' %}" alt="No poster available" loading="lazy">
               {% endif %}
               <span class="mh-showcase-poster__shade"></span>
               <span class="mh-showcase-poster__title">{{ movie.title|truncatechars:23 }}</span>
@@ -176,10 +175,9 @@
               <div class="mh-card__media">
                 {% if movie.poster %}
                   <img src="{{ movie.poster }}" alt="{{ movie.title }} poster" loading="lazy"
-                       onerror="this.style.display='none';this.nextElementSibling.style.display='grid';">
-                  <div class="mh-card__fallback" style="display:none"><i class="fas fa-film"></i></div>
+                       onerror="this.onerror=null;this.src='{% static 'images/no-poster.jpg' %}';">
                 {% else %}
-                  <div class="mh-card__fallback"><i class="fas fa-film"></i></div>
+                  <img src="{% static 'images/no-poster.jpg' %}" alt="No poster available" loading="lazy">
                 {% endif %}
               </div>
               <div class="mh-card__overlay">
@@ -224,10 +222,9 @@
               <div class="mh-card__media">
                 {% if movie.poster %}
                   <img src="{{ movie.poster }}" alt="{{ movie.title }} poster" loading="lazy"
-                       onerror="this.style.display='none';this.nextElementSibling.style.display='grid';">
-                  <div class="mh-card__fallback" style="display:none"><i class="fas fa-camera-retro"></i></div>
+                       onerror="this.onerror=null;this.src='{% static 'images/no-poster.jpg' %}';">
                 {% else %}
-                  <div class="mh-card__fallback"><i class="fas fa-camera-retro"></i></div>
+                  <img src="{% static 'images/no-poster.jpg' %}" alt="No poster available" loading="lazy">
                 {% endif %}
               </div>
               <div class="mh-card__overlay">
@@ -270,10 +267,9 @@
               <div class="mh-card__media">
                 {% if movie.poster %}
                   <img src="{{ movie.poster }}" alt="{{ movie.title }} poster" loading="lazy"
-                       onerror="this.style.display='none';this.nextElementSibling.style.display='grid';">
-                  <div class="mh-card__fallback" style="display:none"><i class="fas fa-film"></i></div>
+                       onerror="this.onerror=null;this.src='{% static 'images/no-poster.jpg' %}';">
                 {% else %}
-                  <div class="mh-card__fallback"><i class="fas fa-film"></i></div>
+                  <img src="{% static 'images/no-poster.jpg' %}" alt="No poster available" loading="lazy">
                 {% endif %}
               </div>
               <div class="mh-card__overlay">

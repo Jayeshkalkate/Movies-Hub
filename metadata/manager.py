@@ -90,6 +90,30 @@ class MetadataProvidersUnavailable(RuntimeError):
     failed at transport/API level (not when providers simply found no match)."""
 
 
+def _attach_release_context(
+    metadata: Dict[str, Any],
+    extracted: ExtractedContent,
+    detected_type: ContentType,
+) -> Dict[str, Any]:
+    """Merge filename-derived classification and season data into metadata."""
+    enriched = dict(metadata)
+    if detected_type == ContentType.ANIME:
+        enriched["content_type"] = "anime"
+    elif detected_type == ContentType.TV:
+        enriched["content_type"] = "series"
+    else:
+        provider_type = str(enriched.get("content_type") or "movie").lower()
+        enriched["content_type"] = (
+            "series" if provider_type in {"tv", "tvshow", "series"}
+            else "anime" if provider_type == "anime"
+            else "documentary" if provider_type == "documentary"
+            else "movie"
+        )
+    enriched["season"] = extracted.season
+    enriched["episode"] = extracted.episode
+    return enriched
+
+
 # ---------------------------------------------------------------------
 # Provider health: an anime fallback catalogue (Jikan/AniList) that fails at
 # transport level (network unreachable, timeout, 5xx) is skipped for a short
@@ -510,6 +534,7 @@ class Manager:
                     year=extracted.year,
                 )
                 if cached:
+                    cached = _attach_release_context(cached, extracted, content_type)
                     logger.info("CACHE HIT (by title/year/type): %s (%s)", extracted.title, extracted.year)
                     cache_hit = True
                     logger.info("UPLOAD COMPLETE (cached)")
@@ -564,6 +589,7 @@ class Manager:
                 if result:
                     # Clean and validate the metadata before caching
                     result = self._clean_metadata(result, extracted)
+                    result = _attach_release_context(result, extracted, content_type)
                     result["_provider"] = provider
 
                     logger.info(
