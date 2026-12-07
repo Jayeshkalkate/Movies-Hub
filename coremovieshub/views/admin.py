@@ -57,6 +57,7 @@ from ..forms import (
 from ..models import (
     Category,
     CinematicUniverse,
+    ContentRequest,
     MembershipVerification,
     MovieRating,
     TelegramDigestSubscription,
@@ -275,6 +276,7 @@ def edit_movie(request, movie_id):
 def admin_dashboard(request):
     stats = {
         "total_movies": TelegramMovie.objects.count(),
+        "open_content_requests": ContentRequest.objects.filter(status__in=["new", "reviewing", "searching"]).count(),
         "total_categories": Category.objects.count(),
         "total_channels": TelegramChannel.objects.count(),
         "total_universes": CinematicUniverse.objects.count(),

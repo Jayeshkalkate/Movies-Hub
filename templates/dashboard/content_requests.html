@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Content Requests | Admin{% endblock %}
+{% block extra_css %}
+<style>
+.mh-cr-admin{max-width:1300px;margin:2.3rem auto 4rem;padding:0 1rem;color:var(--text-white)}.mh-cr-header{display:flex;justify-content:space-between;align-items:end;gap:1rem;flex-wrap:wrap;margin-bottom:1.3rem}.mh-cr-header h1{font-size:clamp(1.6rem,3vw,2.2rem);font-weight:900;color:var(--text-bright);margin:0}.mh-cr-header p{color:var(--text-muted);margin:.4rem 0 0}.mh-cr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin-bottom:1.2rem}.mh-cr-stat{padding:1rem;border-radius:15px;background:var(--bg-panel-solid);border:1px solid var(--border-soft)}.mh-cr-stat small{display:block;color:var(--text-muted)}.mh-cr-stat strong{font-size:1.7rem;font-weight:900;color:var(--text-bright)}.mh-cr-panel{background:var(--bg-panel-solid);border:1px solid var(--border-soft);border-radius:18px;overflow:hidden}.mh-cr-filters{display:flex;gap:.6rem;flex-wrap:wrap;padding:1rem;border-bottom:1px solid var(--border-soft)}.mh-cr-filters input,.mh-cr-filters select{background:var(--bg-input);color:var(--text-bright);border:1px solid var(--border-soft);min-width:180px}.mh-cr-table{width:100%;border-collapse:collapse}.mh-cr-table th{background:var(--bg-secondary);color:var(--text-muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;padding:.9rem;text-align:left;white-space:nowrap}.mh-cr-table td{padding:.9rem;border-top:1px solid var(--border-soft);color:var(--text-bright);vertical-align:middle}.mh-cr-table tbody tr:hover{background:var(--bg-card-hover)}.mh-cr-title{font-weight:850;color:var(--text-bright);text-decoration:none}.mh-cr-sub{font-size:.78rem;color:var(--text-muted)}.mh-cr-badge{display:inline-flex;padding:.35rem .6rem;border-radius:999px;background:rgba(14,165,233,.12);color:#0795c6;font-weight:800;font-size:.73rem}.mh-cr-badge.overdue{background:rgba(239,68,68,.13);color:#e04444}.mh-cr-mobile{display:none}.mh-cr-empty{text-align:center;padding:3rem;color:var(--text-muted)}
+@media(max-width:850px){.mh-cr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mh-cr-table-wrap{overflow-x:auto}.mh-cr-table{min-width:860px}}
+@media(max-width:500px){.mh-cr-stats{grid-template-columns:1fr 1fr}.mh-cr-stat strong{font-size:1.4rem}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="mh-cr-admin">
+  <div class="mh-cr-header"><div><h1><i class="fas fa-inbox me-2"></i>Content Requests</h1><p>Review requests, track the 12-hour target and notify members when titles are published.</p></div><a href="{% url 'admin_dashboard' %}" class="btn btn-outline-secondary">Back to dashboard</a></div>
+  <div class="mh-cr-stats">
+    <div class="mh-cr-stat"><small>Total requests</small><strong>{{ counts.total|intcomma }}</strong></div>
+    <div class="mh-cr-stat"><small>Open requests</small><strong>{{ counts.open|intcomma }}</strong></div>
+    <div class="mh-cr-stat"><small>Past 12-hour target</small><strong class="{% if counts.overdue %}text-danger{% endif %}">{{ counts.overdue|intcomma }}</strong></div>
+    <div class="mh-cr-stat"><small>Published</small><strong class="text-success">{{ counts.published|intcomma }}</strong></div>
+  </div>
+  <section class="mh-cr-panel">
+    <form method="get" class="mh-cr-filters">
+      <input type="search" class="form-control" name="q" value="{{ search }}" placeholder="Search title, username or email">
+      <select name="status" class="form-select"><option value="">All statuses</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button class="btn btn-primary" type="submit">Filter</button><a href="{% url 'manage_content_requests' %}" class="btn btn-outline-secondary">Reset</a>
+    </form>
+    {% if page_obj.object_list %}
+    <div class="mh-cr-table-wrap"><table class="mh-cr-table"><thead><tr><th>Requested title</th><th>Member</th><th>Type / Year</th><th>Status</th><th>Submitted</th><th>12-hour target</th><th>Action</th></tr></thead><tbody>
+      {% for item in page_obj %}<tr>
+        <td><a href="{% url 'manage_content_request_detail' item.id %}" class="mh-cr-title">{{ item.title }}</a>{% if item.language %}<div class="mh-cr-sub">{{ item.language }}{% if item.preferred_quality %} · {{ item.preferred_quality }}{% endif %}</div>{% endif %}</td>
+        <td><strong>{{ item.requester.username }}</strong><div class="mh-cr-sub">{{ item.requester.email|default:"No email" }}</div></td>
+        <td>{{ item.get_content_type_display }}{% if item.release_year %}<div class="mh-cr-sub">{{ item.release_year }}</div>{% endif %}</td>
+        <td><span class="mh-cr-badge">{{ item.get_status_display }}</span></td>
+        <td>{{ item.submitted_at|date:"M j, g:i A" }}</td>
+        <td>{% if item.is_overdue %}<span class="mh-cr-badge overdue">Overdue</span>{% else %}<span class="mh-cr-sub">{{ item.due_at|date:"M j, g:i A" }}</span>{% endif %}</td>
+        <td><a href="{% url 'manage_content_request_detail' item.id %}" class="btn btn-sm btn-outline-primary">Manage</a></td>
+      </tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="mh-cr-empty"><i class="fas fa-inbox fa-2x mb-3"></i><p class="mb-0">No content requests yet.</p></div>{% endif %}
+  </section>
+  {% if page_obj.has_other_pages %}<nav class="mt-4"><ul class="pagination justify-content-center">{% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search|urlencode }}&status={{ selected_status|urlencode }}">Previous</a></li>{% endif %}<li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>{% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search|urlencode }}&status={{ selected_status|urlencode }}">Next</a></li>{% endif %}</ul></nav>{% endif %}
+</div>
+{% endblock %}

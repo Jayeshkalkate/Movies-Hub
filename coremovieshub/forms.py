@@ -5,6 +5,7 @@ from .models import (
     CustomUser,
     Category,
     TelegramMovie,
+    ContentRequest,
 )
 
 
@@ -294,3 +295,65 @@ class TelegramMovieEditForm(forms.ModelForm):
                     "Trailer URL must start with http:// or https://"
                 )
         return url
+
+
+class ContentRequestForm(forms.ModelForm):
+    """Member-facing form for requesting titles that are missing from the library."""
+
+    preferred_quality = forms.ChoiceField(
+        required=False,
+        choices=[("", "No preference"), ("480p", "480p"), ("720p", "720p"), ("1080p", "1080p"), ("4K", "4K")],
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
+    class Meta:
+        model = ContentRequest
+        fields = [
+            "title", "content_type", "release_year", "language",
+            "preferred_quality", "reference_url", "details",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={
+                "class": "form-control form-control-lg",
+                "placeholder": "e.g. Interstellar, Panchayat Season 4",
+                "autocomplete": "off",
+                "maxlength": "180",
+            }),
+            "content_type": forms.Select(attrs={"class": "form-select form-select-lg"}),
+            "release_year": forms.NumberInput(attrs={
+                "class": "form-control", "placeholder": "e.g. 2024", "min": "1888", "max": "2100",
+            }),
+            "language": forms.TextInput(attrs={
+                "class": "form-control", "placeholder": "Hindi, English, Tamil…", "maxlength": "60",
+            }),
+            "preferred_quality": forms.Select(attrs={"class": "form-select"}),
+            "reference_url": forms.URLInput(attrs={
+                "class": "form-control", "placeholder": "Optional IMDb / TMDB / official reference link",
+            }),
+            "details": forms.Textarea(attrs={
+                "class": "form-control", "rows": 4,
+                "placeholder": "Any season, episode, language, cut or other detail that will help us find the right title…",
+                "maxlength": "1500",
+            }),
+        }
+        labels = {
+            "title": "What content are you looking for?",
+            "content_type": "Content type",
+            "release_year": "Release year (optional)",
+            "language": "Preferred language (optional)",
+            "preferred_quality": "Preferred quality (optional)",
+            "reference_url": "Reference link (optional)",
+            "details": "Additional details (optional)",
+        }
+
+    def clean_title(self):
+        title = " ".join((self.cleaned_data.get("title") or "").split())
+        if len(title) < 2:
+            raise forms.ValidationError("Please enter at least two characters for the title.")
+        return title
+
+    def clean_release_year(self):
+        year = self.cleaned_data.get("release_year")
+        if year is not None and (year < 1888 or year > 2100):
+            raise forms.ValidationError("Enter a valid release year between 1888 and 2100.")
+        return year

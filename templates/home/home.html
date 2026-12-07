@@ -3,6 +3,35 @@
 
 {% block title %}MoviesHub – Stream, Watch & Enjoy{% endblock %}
 
+{% block extra_css %}<style>
+.mh-featured-spotlight{margin:2.5rem 0 2.8rem;padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--border-soft);border-radius:24px;background:var(--bg-panel);box-shadow:var(--shadow-card)}
+.mh-featured-spotlight__head{display:flex;justify-content:space-between;align-items:end;gap:1rem;margin-bottom:1rem;flex-wrap:wrap}
+.mh-featured-spotlight__head h2{font-size:clamp(1.35rem,2.5vw,1.8rem);font-weight:850;margin:.25rem 0;color:var(--text-bright)}
+.mh-featured-spotlight__head p{margin:0;color:var(--text-muted)}
+.mh-featured-spotlight__eyebrow{color:var(--accent);font-weight:800;text-transform:uppercase;letter-spacing:.12em;font-size:.72rem}
+.mh-featured-spotlight__browse{color:var(--text-bright);text-decoration:none;font-weight:750}
+.mh-featured-spotlight__main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:2rem;align-items:center;min-height:270px;padding:clamp(1.25rem,3vw,2.3rem);border-radius:18px;overflow:hidden;background:linear-gradient(105deg,rgba(7,10,18,.97),rgba(7,10,18,.84) 58%,rgba(7,10,18,.42)),var(--mh-featured-bg,linear-gradient(135deg,#171b2c,#40141c));background-size:cover;background-position:center;color:#fff}
+.mh-featured-spotlight__copy{position:relative;z-index:1;max-width:720px}
+.mh-featured-spotlight__tag{display:inline-flex;align-items:center;gap:.45rem;padding:.38rem .7rem;background:rgba(229,9,20,.2);border:1px solid rgba(255,255,255,.2);border-radius:999px;color:#fff;font-weight:800;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase}
+.mh-featured-spotlight__copy h3{font-size:clamp(1.6rem,4vw,2.7rem);font-weight:900;line-height:1.08;margin:1rem 0 .75rem;color:#fff}
+.mh-featured-spotlight__meta{display:flex;gap:.55rem;flex-wrap:wrap;color:#e9edf5;font-size:.82rem;font-weight:700}
+.mh-featured-spotlight__meta span{padding:.32rem .55rem;border-radius:8px;background:rgba(255,255,255,.12)}
+.mh-featured-spotlight__copy p{max-width:640px;color:#d4dbea;line-height:1.65;margin:.9rem 0 1.1rem}
+.mh-featured-spotlight__cta{display:inline-flex;align-items:center;gap:.55rem;padding:.75rem 1.05rem;border-radius:11px;text-decoration:none;background:#e50914;color:#fff;font-weight:800}
+.mh-featured-spotlight__cta:hover{background:#c50710;color:#fff}
+.mh-featured-spotlight__poster{position:relative;z-index:1;display:block;width:100%;max-width:170px;justify-self:end;filter:drop-shadow(0 18px 28px rgba(0,0,0,.4))}
+.mh-featured-spotlight__poster img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px}
+.mh-featured-spotlight__supporting{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin-top:.9rem}
+.mh-featured-mini{display:flex;align-items:center;gap:.7rem;min-width:0;padding:.65rem;border:1px solid var(--border-soft);border-radius:12px;background:var(--bg-card);color:var(--text-bright);text-decoration:none}
+.mh-featured-mini:hover{background:var(--bg-card-hover);color:var(--text-bright)}
+.mh-featured-mini img{width:42px;height:60px;flex:0 0 auto;object-fit:cover;border-radius:6px}
+.mh-featured-mini span{display:grid;gap:.2rem;min-width:0}
+.mh-featured-mini strong{font-size:.84rem;line-height:1.3}
+.mh-featured-mini small{font-size:.72rem;color:var(--text-muted)}
+@media(max-width:700px){.mh-featured-spotlight__main{grid-template-columns:minmax(0,1fr) 105px;gap:.8rem;padding:1rem;min-height:230px}.mh-featured-spotlight__poster{max-width:100px}.mh-featured-spotlight__supporting{grid-template-columns:1fr}.mh-featured-spotlight__head{align-items:start}}
+@media(prefers-reduced-motion:reduce){.mh-featured-spotlight *{transition:none!important}}
+</style>{% endblock %}
+
 {% block content %}
 
 <!-- ══════════════════════════════════════════════════════════════════
@@ -240,6 +269,49 @@
         </div>
       {% endfor %}
     </div>
+  </section>
+  {% endif %}
+
+  <!-- ══════════════ FEATURED SPOTLIGHT · AUTO-SELECTED FROM CATALOGUE ══════════════ -->
+  {% if featured_spotlight %}
+  <section class="mh-featured-spotlight mh-reveal" aria-label="Featured on MoviesHub">
+    <div class="mh-featured-spotlight__head">
+      <div>
+        <span class="mh-featured-spotlight__eyebrow"><i class="fas fa-sparkles"></i> Curated for you</span>
+        <h2>Featured on MoviesHub</h2>
+        <p>Handpicked highlights from the titles currently available in our library.</p>
+      </div>
+      <a href="{% url 'video_list' %}" class="mh-featured-spotlight__browse">Explore library <i class="fas fa-arrow-right"></i></a>
+    </div>
+    <div class="mh-featured-spotlight__main" {% if featured_spotlight.banner or featured_spotlight.poster %}style="--mh-featured-bg:url('{{ featured_spotlight.banner|default:featured_spotlight.poster }}')"{% endif %}>
+      <div class="mh-featured-spotlight__copy">
+        <span class="mh-featured-spotlight__tag"><i class="fas fa-star"></i> Spotlight pick</span>
+        <h3>{{ featured_spotlight.title }}</h3>
+        <div class="mh-featured-spotlight__meta">
+          {% if featured_spotlight.rating %}<span><i class="fas fa-star"></i> {{ featured_spotlight.rating|floatformat:1 }}/10</span>{% endif %}
+          {% if featured_spotlight.year %}<span>{{ featured_spotlight.year }}</span>{% endif %}
+          <span>{{ featured_spotlight.get_content_type_display }}</span>
+          {% if featured_spotlight.quality %}<span>{{ featured_spotlight.quality }}</span>{% endif %}
+        </div>
+        <p>{{ featured_spotlight.overview|default:featured_spotlight.description|striptags|truncatewords:32|default:"Discover this title from the MoviesHub collection." }}</p>
+        <a href="{% url 'movie_detail' featured_spotlight.id %}" class="mh-featured-spotlight__cta"><i class="fas fa-circle-play"></i> Explore title</a>
+      </div>
+      {% if featured_spotlight.poster %}
+        <a class="mh-featured-spotlight__poster" href="{% url 'movie_detail' featured_spotlight.id %}" aria-label="Open {{ featured_spotlight.title }}">
+          <img src="{{ featured_spotlight.poster }}" alt="{{ featured_spotlight.title }} poster" loading="lazy" onerror="this.onerror=null;this.src='{% static 'images/no-poster.jpg' %}';">
+        </a>
+      {% endif %}
+    </div>
+    {% if featured_supporting %}
+      <div class="mh-featured-spotlight__supporting">
+        {% for movie in featured_supporting %}
+          <a href="{% url 'movie_detail' movie.id %}" class="mh-featured-mini">
+            {% if movie.poster %}<img src="{{ movie.poster }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='{% static 'images/no-poster.jpg' %}';">{% else %}<img src="{% static 'images/no-poster.jpg' %}" alt="" loading="lazy">{% endif %}
+            <span><strong>{{ movie.title|truncatechars:30 }}</strong><small>{% if movie.year %}{{ movie.year }}{% else %}{{ movie.get_content_type_display }}{% endif %}{% if movie.rating %} · ★ {{ movie.rating|floatformat:1 }}{% endif %}</small></span>
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
   </section>
   {% endif %}
 

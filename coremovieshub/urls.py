@@ -62,6 +62,10 @@ urlpatterns = [
          views.search_movies,
          name="search_movies"),
 
+    # Member content requests and request progress.
+    path("content/request/", views.create_content_request, name="create_content_request"),
+    path("content/my-requests/", views.my_content_requests, name="my_content_requests"),
+
     # ============================================================
     # 4. PLAYBACK & DOWNLOADS
     # ============================================================
@@ -139,6 +143,9 @@ urlpatterns = [
     path("dashboard/users/<int:membership_id>/", views.user_management_detail, name="user_management_detail"),
     path("dashboard/users/<int:membership_id>/action/", views.user_management_action, name="user_management_action"),
     path("dashboard/users/<int:membership_id>/note/", views.update_user_admin_note, name="update_user_admin_note"),
+
+    path("dashboard/content-requests/", views.manage_content_requests, name="manage_content_requests"),
+    path("dashboard/content-requests/<int:request_id>/", views.manage_content_request_detail, name="manage_content_request_detail"),
 
     path("dashboard/movies/",
          views.movie_management,

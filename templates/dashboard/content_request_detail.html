@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Manage Request: {{ content_request.title }}{% endblock %}
+{% block extra_css %}
+<style>
+.mh-cr-detail{max-width:1000px;margin:2.3rem auto 4rem;padding:0 1rem;color:var(--text-white)}.mh-cr-detail__head{display:flex;justify-content:space-between;gap:1rem;align-items:start;flex-wrap:wrap;margin-bottom:1.3rem}.mh-cr-detail h1{font-size:clamp(1.45rem,3vw,2.2rem);font-weight:900;color:var(--text-bright);overflow-wrap:anywhere}.mh-cr-box{background:var(--bg-panel-solid);border:1px solid var(--border-soft);border-radius:18px;padding:clamp(1rem,3vw,1.6rem);margin-bottom:1rem;box-shadow:var(--shadow-card)}.mh-cr-box label{color:var(--text-bright);font-weight:750;margin-bottom:.45rem}.mh-cr-box .form-control,.mh-cr-box .form-select{background:var(--bg-input);color:var(--text-bright);border-color:var(--border-soft)}.mh-cr-detail-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}.mh-cr-detail-meta div{padding:.8rem;border-radius:12px;background:var(--bg-card)}.mh-cr-detail-meta small{display:block;color:var(--text-muted);margin-bottom:.2rem}.mh-cr-detail-meta strong{color:var(--text-bright);overflow-wrap:anywhere}.mh-cr-note{padding:1rem;border-radius:12px;background:var(--bg-secondary);color:var(--text-bright);white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:550px){.mh-cr-detail-meta{grid-template-columns:1fr}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="mh-cr-detail">
+  <div class="mh-cr-detail__head"><div><a href="{% url 'manage_content_requests' %}" class="text-decoration-none"><i class="fas fa-arrow-left me-1"></i>All requests</a><h1 class="mt-3">{{ content_request.title }}</h1><p class="text-muted mb-0">Request #{{ content_request.id }} · {{ content_request.get_status_display }}</p></div><div class="text-muted small">Submitted {{ content_request.submitted_at|date:"M j, Y · g:i A" }}</div></div>
+  <section class="mh-cr-box">
+    <h2 class="h5 fw-bold mb-3">Member and request details</h2>
+    <div class="mh-cr-detail-meta">
+      <div><small>Member</small><strong>{{ content_request.requester.username }}</strong></div>
+      <div><small>Email</small><strong>{{ content_request.requester.email|default:"Not provided" }}</strong></div>
+      <div><small>Type</small><strong>{{ content_request.get_content_type_display }}</strong></div>
+      <div><small>Release year</small><strong>{{ content_request.release_year|default:"Not specified" }}</strong></div>
+      <div><small>Language</small><strong>{{ content_request.language|default:"No preference" }}</strong></div>
+      <div><small>Quality</small><strong>{{ content_request.preferred_quality|default:"No preference" }}</strong></div>
+      <div><small>12-hour target</small><strong>{% if content_request.is_overdue %}<span class="text-danger">Overdue</span>{% else %}{{ content_request.due_at|date:"M j, Y · g:i A" }}{% endif %}</strong></div>
+      <div><small>Requester notification</small><strong>{{ content_request.notification_channels|join:", "|default:"In-app status only" }}</strong></div>
+    </div>
+    {% if content_request.reference_url %}<p class="mt-3 mb-1"><strong>Reference:</strong> <a href="{{ content_request.reference_url }}" target="_blank" rel="noopener noreferrer">Open supplied link</a></p>{% endif %}
+    {% if content_request.details %}<h3 class="h6 fw-bold mt-3">Additional details</h3><div class="mh-cr-note">{{ content_request.details }}</div>{% endif %}
+  </section>
+  <form method="post" class="mh-cr-box">
+    {% csrf_token %}
+    <h2 class="h5 fw-bold mb-3">Update request</h2>
+    <div class="mb-3"><label for="status">Status</label><select class="form-select" name="status" id="status" required>{% for value,label in status_choices %}<option value="{{ value }}" {% if content_request.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="mb-3"><label for="published_movie">Published MoviesHub title</label><select class="form-select" name="published_movie" id="published_movie"><option value="">Select only when the requested content has been added</option>{% for movie in movies %}<option value="{{ movie.id }}" {% if content_request.published_movie_id == movie.id %}selected{% endif %}>{{ movie.title }}{% if movie.year %} ({{ movie.year }}){% endif %}</option>{% endfor %}</select><div class="form-text">Required when status is “Published on MoviesHub”.</div></div>
+    <div class="mb-3"><label for="staff_note">Internal team note</label><textarea class="form-control" name="staff_note" id="staff_note" rows="4" maxlength="5000">{{ content_request.staff_note }}</textarea><div class="form-text">Internal note only. It is not sent to the requester.</div></div>
+    <div class="d-flex flex-wrap justify-content-between gap-2"><a href="{% url 'manage_content_requests' %}" class="btn btn-outline-secondary">Cancel</a><button class="btn btn-danger" type="submit"><i class="fas fa-save me-1"></i>Save update and notify</button></div>
+  </form>
+</div>
+{% endblock %}

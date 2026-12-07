@@ -8,3 +8,5 @@ from .pages import healthz, contact, about, home, favicon
 from .multiverse import multiverse_detail, multiverse_list
 
 from .user_management import (user_management, user_management_detail, user_management_action, add_existing_telegram_member, update_user_admin_note)
+
+from .content_requests import create_content_request, my_content_requests, manage_content_requests, manage_content_request_detail

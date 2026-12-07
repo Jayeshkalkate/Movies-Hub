@@ -19,6 +19,7 @@ from .models import (
     TelegramDigestSubscription,
     TelegramWebhookUpdate,
     UserActivityEvent,
+    ContentRequest,
 )
 
 admin.site.register(CustomUser, UserAdmin)
@@ -406,3 +407,13 @@ class UserActivityEventAdmin(admin.ModelAdmin):
     readonly_fields = ("user", "actor", "event_type", "summary", "target_username", "target_telegram_id", "metadata", "created_at")
     ordering = ("-created_at",)
 
+
+
+@admin.register(ContentRequest)
+class ContentRequestAdmin(admin.ModelAdmin):
+    list_display = ("title", "requester", "content_type", "status", "submitted_at", "due_at", "completed_at")
+    list_filter = ("status", "content_type", "submitted_at")
+    search_fields = ("title", "requester__username", "requester__email")
+    autocomplete_fields = ("requester", "published_movie")
+    readonly_fields = ("submitted_at", "updated_at", "due_at", "requester_notified_at", "notification_channels", "notification_error")
+    ordering = ("status", "due_at", "-submitted_at")

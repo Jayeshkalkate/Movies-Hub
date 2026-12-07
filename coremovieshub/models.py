@@ -4,6 +4,7 @@ from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
 import re
+from datetime import timedelta
 
 # =====================================================
 # CUSTOM USER
@@ -166,6 +167,9 @@ class UserActivityEvent(models.Model):
         WATCHLIST_REMOVED = "watchlist_removed", "Removed from watchlist"
         MOVIE_RATED = "movie_rated", "Rated movie"
         SEARCHED = "searched", "Searched movie library"
+        CONTENT_REQUESTED = "content_requested", "Requested content"
+        CONTENT_REQUEST_UPDATED = "content_request_updated", "Content request updated"
+        CONTENT_REQUEST_PUBLISHED = "content_request_published", "Requested content published"
         ADMIN_ADDED = "admin_added", "Added by staff"
         ADMIN_PAUSED = "admin_paused", "Access paused by staff"
         ADMIN_RESUMED = "admin_resumed", "Access resumed by staff"
@@ -687,6 +691,83 @@ def save_channel_movie(message, channel, **extra_data):
     else:
         pass
     return movie, created
+
+
+def content_request_due_at():
+    """Default service target: twelve hours after a request is created."""
+    return timezone.now() + timedelta(hours=12)
+
+
+class ContentRequest(models.Model):
+    """A member's request for a title that is not currently in the library."""
+
+    class ContentType(models.TextChoices):
+        MOVIE = "movie", "Movie"
+        SERIES = "series", "Series / TV show"
+        ANIME = "anime", "Anime"
+        DOCUMENTARY = "documentary", "Documentary"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        NEW = "new", "New"
+        REVIEWING = "reviewing", "Reviewing"
+        SEARCHING = "searching", "Finding the content"
+        PUBLISHED = "published", "Published on MoviesHub"
+        UNAVAILABLE = "unavailable", "Not available"
+        CLOSED = "closed", "Closed"
+
+    requester = models.ForeignKey(
+        "coremovieshub.CustomUser",
+        on_delete=models.CASCADE,
+        related_name="content_requests",
+    )
+    title = models.CharField(max_length=180)
+    content_type = models.CharField(
+        max_length=20, choices=ContentType.choices, default=ContentType.MOVIE
+    )
+    release_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    language = models.CharField(max_length=60, blank=True, default="")
+    preferred_quality = models.CharField(max_length=30, blank=True, default="")
+    reference_url = models.URLField(max_length=500, blank=True, default="")
+    details = models.TextField(max_length=1500, blank=True, default="")
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.NEW, db_index=True
+    )
+    staff_note = models.TextField(blank=True, default="")
+    published_movie = models.ForeignKey(
+        "coremovieshub.TelegramMovie",
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name="fulfilled_content_requests",
+    )
+    submitted_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    due_at = models.DateTimeField(default=content_request_due_at, db_index=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    requester_notified_at = models.DateTimeField(null=True, blank=True)
+    notification_channels = models.JSONField(default=list, blank=True)
+    notification_error = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-submitted_at", "-id"]
+        indexes = [
+            models.Index(fields=["status", "due_at"], name="cr_status_due_idx"),
+            models.Index(fields=["requester", "-submitted_at"], name="cr_user_date_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.title} — {self.requester.username}"
+
+    @property
+    def is_overdue(self):
+        return (
+            self.status not in {self.Status.PUBLISHED, self.Status.UNAVAILABLE, self.Status.CLOSED}
+            and self.due_at < timezone.now()
+        )
+
+    @property
+    def is_open(self):
+        return self.status not in {self.Status.PUBLISHED, self.Status.UNAVAILABLE, self.Status.CLOSED}
 
 
 # =====================================================

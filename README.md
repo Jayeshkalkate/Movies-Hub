@@ -221,3 +221,19 @@ Activity tracking starts after this version is deployed. The timeline records ac
 The admin/member dashboard displays one configured website account as the **Platform Owner** and the configured Telegram bot separately as **Admin Bot**. Other people remain ordinary subscribers/members; the bot is excluded from the MoviesHub user directory. On Render, set `MOVIESHUB_OWNER_USERNAME` to the owner's Django username if it differs from the default `Jayesh_Kalkate`. `TELEGRAM_BOT_USERNAME` controls the separate bot label.
 
 The admin and user tables use theme-aware colors and horizontal scrolling on narrow screens. The movie detail view now uses a single poster, a consistent two-column layout on desktop, and stacked responsive sections on mobile.
+
+## Member content requests
+
+Members can submit a missing-title request from **Request Content** in the site navigation, the no-results search screen, or a movie detail page. Requests appear in **My Requests** and in the staff-only **Dashboard → Content Requests** queue. The queue tracks the 12-hour review target, status, requester, and any linked MoviesHub title.
+
+Staff can move a request through New, Reviewing, Finding the content, Published on MoviesHub, Not available, or Closed. To mark a request as published, staff must link the actual movie record. Status changes trigger best-effort Telegram direct messages and/or email when the account has a reachable Telegram chat or an email address; the My Requests page always remains the persistent in-site status record. Telegram direct messages require the member to have started the bot in a private chat. If Telegram and email are not configured/reachable, the request update is still visible after sign-in.
+
+**Service target:** the due time is recorded as 12 hours after submission. This is a review target, not a guarantee that every requested title can be sourced or published within that period. Staff should update requests honestly if availability takes longer or the title cannot be found.
+
+Apply the new migration during deployment:
+
+```bash
+python manage.py migrate --noinput
+```
+
+The homepage Featured on MoviesHub section prefers titles explicitly marked as featured and automatically fills any remaining spaces from available catalogue titles, prioritizing views, rating, and recency. No extra cron job or API key is required.

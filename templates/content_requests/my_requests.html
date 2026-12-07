@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}My Content Requests{% endblock %}
+{% block extra_css %}
+<style>
+.mh-my-requests{max-width:1120px;margin:2.5rem auto 4rem;padding:0 1rem;color:var(--text-white)}.mh-my-requests__head{display:flex;justify-content:space-between;align-items:end;gap:1rem;flex-wrap:wrap;margin-bottom:1.3rem}.mh-my-requests__head h1{font-size:clamp(1.6rem,3vw,2.25rem);font-weight:900;margin:0;color:var(--text-bright)}.mh-my-requests__head p{color:var(--text-muted);margin:.35rem 0 0}.mh-request-record{background:var(--bg-panel-solid);border:1px solid var(--border-soft);border-radius:17px;padding:1.1rem 1.2rem;margin-bottom:.85rem;box-shadow:var(--shadow-card)}.mh-request-record__top{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;flex-wrap:wrap}.mh-request-record h2{font-size:1.05rem;font-weight:850;margin:0;color:var(--text-bright)}.mh-request-record p{color:var(--text-muted);margin:.55rem 0}.mh-request-status{display:inline-flex;align-items:center;padding:.35rem .65rem;border-radius:999px;font-size:.76rem;font-weight:800;background:rgba(14,165,233,.12);color:#0b8dc4}.mh-request-status--published{background:rgba(34,197,94,.13);color:#159447}.mh-request-status--unavailable,.mh-request-status--closed{background:rgba(148,163,184,.18);color:var(--text-muted)}.mh-request-meta{display:flex;gap:.5rem 1rem;flex-wrap:wrap;color:var(--text-muted);font-size:.8rem}.mh-request-published{display:inline-flex;margin-top:.65rem;color:var(--text-bright);font-weight:800;text-decoration:none}.mh-request-empty{text-align:center;padding:3rem 1rem;background:var(--bg-panel);border:1px dashed var(--border-soft);border-radius:20px}.mh-request-filter{display:flex;gap:.5rem;flex-wrap:wrap}.mh-request-filter select{min-width:180px;background:var(--bg-input);color:var(--text-bright);border-color:var(--border-soft)}
+</style>
+{% endblock %}
+{% block content %}
+<div class="mh-my-requests">
+  <div class="mh-my-requests__head">
+    <div><h1><i class="fas fa-inbox me-2"></i>My Requests</h1><p>Track every title you've asked MoviesHub to find.</p></div>
+    <a href="{% url 'create_content_request' %}" class="btn btn-danger"><i class="fas fa-plus me-1"></i>Request content</a>
+  </div>
+  <form method="get" class="mh-request-filter mb-3">
+    <select class="form-select" name="status" aria-label="Filter by status">
+      <option value="">All requests</option>
+      {% for value,label in status_choices %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-outline-secondary" type="submit">Filter</button>
+    <a class="btn btn-outline-secondary" href="{% url 'my_content_requests' %}">Reset</a>
+  </form>
+  {% for item in page_obj %}
+    <article class="mh-request-record">
+      <div class="mh-request-record__top">
+        <div><h2>{{ item.title }}</h2><div class="mh-request-meta mt-2"><span>{{ item.get_content_type_display }}</span>{% if item.release_year %}<span>{{ item.release_year }}</span>{% endif %}<span>Requested {{ item.submitted_at|naturaltime }}</span></div></div>
+        <span class="mh-request-status {% if item.status == 'published' %}mh-request-status--published{% elif item.status == 'unavailable' or item.status == 'closed' %}mh-request-status--unavailable{% endif %}">{{ item.get_status_display }}</span>
+      </div>
+      {% if item.details %}<p>{{ item.details|truncatewords:35 }}</p>{% endif %}
+      <div class="mh-request-meta"><span><i class="far fa-clock me-1"></i>Review target: {{ item.due_at|date:"M j, Y · g:i A" }}</span>{% if item.is_overdue %}<span class="text-danger fw-bold">Review target passed</span>{% endif %}</div>
+      {% if item.published_movie %}<a href="{% url 'movie_detail' item.published_movie_id %}" class="mh-request-published"><i class="fas fa-circle-play me-2"></i>Watch on MoviesHub: {{ item.published_movie.title }}</a>{% endif %}
+      {% if item.notification_channels %}<div class="mh-request-meta mt-2"><span><i class="fas fa-bell me-1"></i>Update channel: {{ item.notification_channels|join:", " }}</span></div>{% endif %}
+    </article>
+  {% empty %}
+    <div class="mh-request-empty"><i class="fas fa-film fa-2x text-muted mb-3"></i><h2 class="h5 fw-bold">No requests yet</h2><p class="text-muted">Can't find a title? Send us a request and follow its progress here.</p><a href="{% url 'create_content_request' %}" class="btn btn-danger">Request a title</a></div>
+  {% endfor %}
+  {% if page_obj.has_other_pages %}<nav class="mt-4" aria-label="Requests pagination"><ul class="pagination justify-content-center">{% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&status={{ selected_status|urlencode }}">Previous</a></li>{% endif %}<li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>{% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&status={{ selected_status|urlencode }}">Next</a></li>{% endif %}</ul></nav>{% endif %}
+</div>
+{% endblock %}

@@ -101,3 +101,11 @@ def minutes_to_runtime(minutes):
     else:
         return f"{mins}m"
     
+
+
+@register.filter
+def split_csv(value):
+    """Split a comma-separated metadata field into clean display tokens."""
+    if not value:
+        return []
+    return [item.strip() for item in str(value).split(",") if item.strip()]

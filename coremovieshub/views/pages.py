@@ -40,6 +40,8 @@ from django.http import (
 )
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+
+from coremovieshub.services.featured import get_homepage_featured_movies
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from telegram import Bot, Update
@@ -186,11 +188,7 @@ def home(request):
             .select_related("category", "channel")
             .order_by("-created_at")[:12]
         )
-        featured_movies = list(
-            TelegramMovie.objects
-            .select_related("category", "channel")
-            .filter(is_featured=True)[:8]
-        )
+        featured_movies = get_homepage_featured_movies(limit=8)
         categories = list(Category.objects.all().order_by("name"))
         featured_universes = list(
             CinematicUniverse.objects
@@ -214,6 +212,8 @@ def home(request):
         {
             "latest_movies": latest_movies,
             "featured_movies": featured_movies,
+            "featured_spotlight": featured_movies[0] if featured_movies else None,
+            "featured_supporting": featured_movies[1:4],
             "categories": categories,
             "featured_universes": featured_universes,
             "is_verified": is_verified,

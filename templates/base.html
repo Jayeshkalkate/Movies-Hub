@@ -1711,6 +1711,12 @@
                             <i class="fab fa-telegram" aria-hidden="true"></i> Verify
                         </a>
                     </li>
+                    <li role="none">
+                        <a href="{% url 'create_content_request' %}" role="menuitem"
+                           class="{% if 'content/request' in request.path %}active{% endif %}">
+                            <i class="fas fa-paper-plane" aria-hidden="true"></i> Request Content
+                        </a>
+                    </li>
 
                     <!-- Theme toggle -->
                     <li role="none">
@@ -1753,6 +1759,11 @@
                                     </a>
                                 </li>
                                 <li role="none">
+                                    <a href="{% url 'my_content_requests' %}" role="menuitem">
+                                        <i class="fas fa-inbox" aria-hidden="true"></i> My Requests
+                                    </a>
+                                </li>
+                                <li role="none">
                                     <a href="{% url 'personalized_recommendations' %}" role="menuitem">
                                         <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> For You
                                     </a>
@@ -1766,6 +1777,11 @@
                                     <li role="none">
                                         <a href="{% url 'movie_management' %}" role="menuitem">
                                             <i class="fas fa-th" aria-hidden="true"></i> Manage Movies
+                                        </a>
+                                    </li>
+                                    <li role="none">
+                                        <a href="{% url 'manage_content_requests' %}" role="menuitem">
+                                            <i class="fas fa-inbox" aria-hidden="true"></i> Content Requests
                                         </a>
                                     </li>
                                 {% endif %}

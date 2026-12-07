@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Request Content{% endblock %}
+{% block extra_css %}
+<style>
+.mh-request-page{max-width:900px;margin:2.5rem auto 4rem;padding:0 1rem;color:var(--text-white)}
+.mh-request-hero{position:relative;overflow:hidden;padding:clamp(1.4rem,4vw,2.5rem);border-radius:24px;background:linear-gradient(120deg,rgba(16,19,31,.98),rgba(38,17,30,.93));color:#fff;border:1px solid rgba(255,255,255,.12);margin-bottom:1.25rem}
+.mh-request-hero:after{content:"";position:absolute;width:250px;height:250px;border-radius:50%;right:-70px;top:-110px;background:rgba(229,9,20,.22);filter:blur(15px)}
+.mh-request-hero>*{position:relative;z-index:1}.mh-request-hero .eyebrow{font-size:.75rem;font-weight:850;letter-spacing:.14em;text-transform:uppercase;color:#ff9aa1}.mh-request-hero h1{font-size:clamp(1.8rem,4vw,2.7rem);font-weight:900;margin:.5rem 0}.mh-request-hero p{max-width:680px;color:#d6dbe6;margin:0;line-height:1.65}
+.mh-request-panel{background:var(--bg-panel-solid);border:1px solid var(--border-soft);border-radius:20px;padding:clamp(1rem,3vw,1.8rem);box-shadow:var(--shadow-card)}
+.mh-request-panel label{font-weight:750;color:var(--text-bright);margin-bottom:.45rem}.mh-request-panel .form-control,.mh-request-panel .form-select{background:var(--bg-input);color:var(--text-bright);border-color:var(--border-soft);min-height:46px}.mh-request-panel textarea.form-control{min-height:120px}.mh-request-help{color:var(--text-muted);font-size:.86rem;line-height:1.55}
+.mh-request-sla{display:flex;align-items:flex-start;gap:.75rem;padding:1rem;border-radius:14px;background:rgba(14,165,233,.09);border:1px solid rgba(14,165,233,.2);color:var(--text-bright);margin-bottom:1.2rem}.mh-request-sla i{font-size:1.2rem;color:#0ea5e9;margin-top:.1rem}
+.mh-request-actions{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;margin-top:1.4rem}
+</style>
+{% endblock %}
+{% block content %}
+<div class="mh-request-page">
+  <header class="mh-request-hero">
+    <span class="eyebrow"><i class="fas fa-paper-plane"></i> Your watchlist starts here</span>
+    <h1>Can't find what you're looking for?</h1>
+    <p>Tell the MoviesHub team what you want to watch. Add the title and any useful details, and we'll review your request and update you when it is available.</p>
+  </header>
+
+  <section class="mh-request-panel">
+    <div class="mh-request-sla" role="note">
+      <i class="fas fa-stopwatch"></i>
+      <div><strong>12-hour review target</strong><div class="mh-request-help">Our target is to review requests within 12 hours. Finding and publishing a title can depend on availability and source verification, so this is a review target rather than a guarantee of publication.{% if telegram_bot_username %} For direct Telegram updates, <a href="https://t.me/{{ telegram_bot_username }}" target="_blank" rel="noopener noreferrer">open the MoviesHub bot</a> and press Start once.{% endif %}</div></div>
+    </div>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="mb-3">
+        <label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+        {{ form.title }}
+        {% for error in form.title.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6"><label for="{{ form.content_type.id_for_label }}">{{ form.content_type.label }}</label>{{ form.content_type }}{% for error in form.content_type.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}</div>
+        <div class="col-md-6"><label for="{{ form.release_year.id_for_label }}">{{ form.release_year.label }}</label>{{ form.release_year }}{% for error in form.release_year.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}</div>
+        <div class="col-md-6"><label for="{{ form.language.id_for_label }}">{{ form.language.label }}</label>{{ form.language }}{% for error in form.language.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}</div>
+        <div class="col-md-6"><label for="{{ form.preferred_quality.id_for_label }}">{{ form.preferred_quality.label }}</label>{{ form.preferred_quality }}{% for error in form.preferred_quality.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}</div>
+      </div>
+      <div class="mt-3"><label for="{{ form.reference_url.id_for_label }}">{{ form.reference_url.label }}</label>{{ form.reference_url }}{% for error in form.reference_url.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}</div>
+      <div class="mt-3"><label for="{{ form.details.id_for_label }}">{{ form.details.label }}</label>{{ form.details }}<div class="mh-request-help mt-1">Please do not include passwords, payment information or other private details.</div>{% for error in form.details.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}</div>
+      <div class="mh-request-actions">
+        <a href="{% url 'my_content_requests' %}" class="btn btn-outline-secondary"><i class="fas fa-inbox me-1"></i> My requests</a>
+        <button type="submit" class="btn btn-danger btn-lg px-4"><i class="fas fa-paper-plane me-2"></i>Send request</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}
