@@ -92,8 +92,11 @@ def user_management(request):
             activity_count=Count("user__activity_events", distinct=True),
             last_activity=Max("user__activity_events__created_at"),
         )
-        .order_by("-created_at")
+        .order_by("-last_activity", "-created_at")
     )
+
+    owner_username = (getattr(settings, "MOVIESHUB_OWNER_USERNAME", "") or "").strip()
+    owner_user = User.objects.filter(username__iexact=owner_username).first() if owner_username else None
 
     query = request.GET.get("q", "").strip()[:100]
     status_filter = request.GET.get("status", "all")
@@ -143,6 +146,9 @@ def user_management(request):
         "query": query,
         "status_filter": status_filter,
         "stats": stats,
+        "owner_user": owner_user,
+        "owner_user_id": owner_user.pk if owner_user else None,
+        "telegram_bot_username": getattr(settings, "TELEGRAM_BOT_USERNAME", ""),
         "main_channel_configured": getattr(settings, "MAIN_CHANNEL_ID", None) is not None,
     })
 
@@ -155,9 +161,13 @@ def user_management_detail(request, membership_id):
     )
     events = UserActivityEvent.objects.filter(user=membership.user).select_related("actor")
     event_page = Paginator(events, 50).get_page(request.GET.get("page"))
+    owner_username = (getattr(settings, "MOVIESHUB_OWNER_USERNAME", "") or "").strip()
+    is_platform_owner = bool(owner_username and membership.user.username.casefold() == owner_username.casefold())
     context = {
         "membership": membership,
         "managed_user": membership.user,
+        "is_platform_owner": is_platform_owner,
+        "is_protected_account": bool(is_platform_owner or membership.user.is_staff or membership.user.is_superuser),
         "events": event_page,
         "page_obj": event_page,
         "watchlist_count": membership.user.watchlist_set.count(),
@@ -224,8 +234,10 @@ def user_management_action(request, membership_id):
     user = membership.user
     action = request.POST.get("action", "").strip()
 
-    if user.is_staff or user.is_superuser or user.pk == request.user.pk:
-        messages.error(request, "For safety, staff and your own account cannot be managed from this screen.")
+    owner_username = (getattr(settings, "MOVIESHUB_OWNER_USERNAME", "") or "").strip()
+    is_platform_owner = bool(owner_username and user.username.casefold() == owner_username.casefold())
+    if is_platform_owner or user.is_staff or user.is_superuser or user.pk == request.user.pk:
+        messages.error(request, "For safety, the platform owner, staff accounts and your own account cannot be changed from this screen.")
         return redirect("user_management_detail", membership_id=membership.pk)
 
     if action == "pause":

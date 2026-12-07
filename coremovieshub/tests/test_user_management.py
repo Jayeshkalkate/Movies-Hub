@@ -7,7 +7,12 @@ from django.urls import reverse
 from coremovieshub.models import MembershipVerification, UserActivityEvent
 
 
-@override_settings(MAIN_CHANNEL_ID=-1001234567890, TELEGRAM_BOT_TOKEN="test-token")
+@override_settings(
+    MAIN_CHANNEL_ID=-1001234567890,
+    TELEGRAM_BOT_TOKEN="test-token",
+    MOVIESHUB_OWNER_USERNAME="staff",
+    TELEGRAM_BOT_USERNAME="jaymovieshubbot",
+)
 class UserManagementTests(TestCase):
     def setUp(self):
         User = get_user_model()
@@ -37,6 +42,9 @@ class UserManagementTests(TestCase):
         response = self.client.get(reverse("user_management"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "member_one")
+        self.assertContains(response, "OWNER")
+        self.assertContains(response, "ADMIN BOT")
+        self.assertContains(response, "@jaymovieshubbot")
 
         response = self.client.get(
             reverse("user_management_detail", args=[self.membership.pk])
@@ -111,3 +119,21 @@ class UserManagementTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertTrue(get_user_model().objects.filter(pk=self.staff.pk).exists())
+
+    def test_configured_owner_is_protected_from_another_staff_account(self):
+        owner = get_user_model().objects.create_user(
+            username="jayesh_owner", password="owner-password-123", is_active=True
+        )
+        owner_membership = MembershipVerification.objects.create(user=owner)
+        other_staff = get_user_model().objects.create_user(
+            username="another_staff", password="another-staff-password", is_staff=True
+        )
+        self.client.force_login(other_staff)
+        with override_settings(MOVIESHUB_OWNER_USERNAME="jayesh_owner"):
+            response = self.client.post(
+                reverse("user_management_action", args=[owner_membership.pk]),
+                {"action": "delete"},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(get_user_model().objects.filter(pk=owner.pk).exists())
+        self.assertTrue(MembershipVerification.objects.filter(pk=owner_membership.pk).exists())

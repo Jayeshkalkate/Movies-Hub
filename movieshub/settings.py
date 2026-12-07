@@ -333,6 +333,11 @@ TELEGRAM_BOT_USERNAME = os.getenv(
     "jaymovieshubbot",
 )
 
+# Only this website account is labelled as the MoviesHub platform owner.
+# Override on Render if the Django username changes. The Telegram bot remains
+# a separate bot/admin identity and is never treated as a subscriber account.
+MOVIESHUB_OWNER_USERNAME = os.getenv("MOVIESHUB_OWNER_USERNAME", "Jayesh_Kalkate").strip()
+
 TELEGRAM_ADMIN_IDS = [
     int(x)
     for x in os.getenv("TELEGRAM_ADMIN_IDS", "").split(",")

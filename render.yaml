@@ -34,6 +34,8 @@ services:
         sync: false
       - key: TELEGRAM_BOT_USERNAME
         value: jaymovieshubbot
+      - key: MOVIESHUB_OWNER_USERNAME
+        value: Jayesh_Kalkate
       - key: TELEGRAM_CHANNEL_URL
         sync: false
       - key: TMDB_API_KEY

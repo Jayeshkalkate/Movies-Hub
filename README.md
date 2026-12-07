@@ -214,3 +214,10 @@ python manage.py migrate --noinput
 The Telegram bot must be an administrator in the configured channel with permission to manage members. New joins are recorded from `chat_member` updates. Existing channel subscribers who joined before account tracking was enabled can open the MoviesHub bot and send `/start` once; the bot checks their current channel membership and syncs their account. Staff can also use the **Add / sync an existing channel member** field when they already know a Telegram numeric user ID. Telegram's Bot API does not offer a full historic subscriber roster, so the dashboard only counts accounts MoviesHub has learned about—it must not be treated as an authoritative live Telegram subscriber count.
 
 Activity tracking starts after this version is deployed. The timeline records account creation, sign-ins/sign-outs, membership changes, movie detail views, trailer plays, download requests, watchlist changes, ratings, searches (without saving the search phrase), and staff actions. The old aggregate movie view/download counters cannot be retroactively attributed to individual users.
+
+
+## Owner and Telegram bot role display
+
+The admin/member dashboard displays one configured website account as the **Platform Owner** and the configured Telegram bot separately as **Admin Bot**. Other people remain ordinary subscribers/members; the bot is excluded from the MoviesHub user directory. On Render, set `MOVIESHUB_OWNER_USERNAME` to the owner's Django username if it differs from the default `Jayesh_Kalkate`. `TELEGRAM_BOT_USERNAME` controls the separate bot label.
+
+The admin and user tables use theme-aware colors and horizontal scrolling on narrow screens. The movie detail view now uses a single poster, a consistent two-column layout on desktop, and stacked responsive sections on mobile.

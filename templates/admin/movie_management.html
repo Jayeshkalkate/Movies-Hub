@@ -4,7 +4,7 @@
 {% block title %}Movie Management | MoviesHub{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
+<div class="container mt-4 mh-admin-page mh-movie-management">
   <!-- Header -->
   <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
     <h2 class="mb-2 mb-sm-0"><i class="bi bi-film"></i> Movie Management</h2>
@@ -51,14 +51,17 @@
   <div class="card shadow-sm">
     <div class="card-body p-0">
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
+        <table class="table table-hover align-middle mh-data-table mh-movie-management-table">
+          <thead>
             <tr>
               <th>ID</th>
               <th>Poster</th>
               <th>Title</th>
               <th>Category</th>
-              <th>Views</th>
+              <th class="text-center">⭐ Rating</th>
+              <th class="text-center">Year</th>
+              <th class="text-center">TMDB</th>
+              <th class="text-end">Views</th>
               <th>Featured</th>
               <th class="text-center">Actions</th>
             </tr>
@@ -83,15 +86,16 @@
                   <span class="text-muted small">No poster</span>
                 {% endif %}
               </td>
-              <td class="fw-semibold">{{ movie.title }}</td>
+              <td><span class="mh-cell-main">{{ movie.title }}</span></td>
               <td>
                 {% if movie.category %}
                   <span class="badge bg-info text-dark">{{ movie.category.name }}</span>
-                {% else %}
-                  <span class="text-muted">—</span>
-                {% endif %}
+                {% else %}<span class="text-muted">—</span>{% endif %}
               </td>
-              <td>{{ movie.views|intcomma }}</td>
+              <td class="text-center mh-no-wrap">{% if movie.rating %}{{ movie.rating|floatformat:1 }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+              <td class="text-center mh-no-wrap">{{ movie.year|default:"—" }}</td>
+              <td class="text-center mh-no-wrap">{% if movie.tmdb_id %}<span class="badge bg-success">{{ movie.tmdb_id }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+              <td class="text-end mh-no-wrap">{{ movie.views|intcomma }}</td>
               <td>
                 {% if movie.is_featured %}
                   <span class="badge bg-success">
@@ -121,7 +125,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="7" class="text-center py-5">
+              <td colspan="10" class="text-center py-5">
                 <i class="bi bi-camera-reels fs-1 text-muted"></i>
                 <p class="mt-2 mb-0">No movies found.</p>
                 <a href="{% url 'upload_movie' %}" class="btn btn-sm btn-primary mt-2">

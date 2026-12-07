@@ -27,6 +27,7 @@ from datetime import timedelta
 import requests
 from asgiref.sync import async_to_sync
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import login
@@ -293,4 +294,10 @@ def admin_dashboard(request):
             membership_status=False
         ).count(),
     }
+    owner_username = (getattr(settings, "MOVIESHUB_OWNER_USERNAME", "") or "").strip()
+    User = get_user_model()
+    stats.update({
+        "owner_user": User.objects.filter(username__iexact=owner_username).first() if owner_username else None,
+        "telegram_bot_username": getattr(settings, "TELEGRAM_BOT_USERNAME", ""),
+    })
     return render(request, "dashboard/admin_dashboard.html", stats)

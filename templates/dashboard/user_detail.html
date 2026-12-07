@@ -4,7 +4,7 @@
 {% block title %}Manage {{ managed_user.username }} | MoviesHub{% endblock %}
 
 {% block content %}
-<div class="container py-4">
+<div class="container py-4 mh-admin-page mh-user-detail">
   <div class="mb-4"><a href="{% url 'user_management' %}" class="text-decoration-none small">← All users</a><h2 class="mt-2 mb-1">Manage user</h2><p class="text-muted mb-0">Account details, membership status, activity and administrative controls.</p></div>
 
   <div class="row g-4">
@@ -12,8 +12,10 @@
       <div class="card border-0 shadow-sm rounded-4 mb-3">
         <div class="card-body p-4">
           <div class="d-flex align-items-center gap-3 mb-3">
-            <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center" style="width:58px;height:58px;font-size:1.5rem"><i class="bi bi-person"></i></div>
-            <div><h4 class="mb-0">{{ managed_user.get_full_name|default:managed_user.username }}</h4><div class="text-muted">@{{ managed_user.username }}</div></div>
+            <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width:58px;height:58px;font-size:1.5rem"><i class="bi bi-person"></i></div>
+            <div class="min-w-0"><h4 class="mb-0">{{ managed_user.get_full_name|default:managed_user.username }}</h4><div class="text-muted">@{{ managed_user.username }}</div>
+              {% if is_platform_owner %}<span class="mh-role-pill mh-role-owner mt-2">OWNER</span>{% elif membership.telegram_id %}<span class="mh-role-pill mh-role-member mt-2">SUBSCRIBER</span>{% endif %}
+            </div>
           </div>
           {% if membership.admin_paused or not managed_user.is_active %}<span class="badge text-bg-warning">Platform access paused</span>
           {% elif membership.membership_status %}<span class="badge text-bg-success">Channel member · platform active</span>
@@ -37,9 +39,12 @@
         </div>
       </div>
 
-      <div class="card border-0 shadow-sm rounded-4 mb-3">
-        <div class="card-header bg-white border-0 px-4 pt-3"><h5 class="mb-0">Account actions</h5></div>
+      <div class="card rounded-4 mb-3">
+        <div class="card-header px-4 pt-3"><h5 class="mb-0">Account actions</h5></div>
         <div class="card-body px-4">
+          {% if is_protected_account %}
+          <div class="alert alert-info small mb-0">This account is protected. The platform owner and staff accounts cannot be paused, removed, or deleted from the member-management screen.</div>
+          {% else %}
           {% if membership.admin_paused or not managed_user.is_active %}
           <form method="post" action="{% url 'user_management_action' membership.pk %}" class="mb-2">{% csrf_token %}<input type="hidden" name="action" value="resume"><button class="btn btn-success w-100" type="submit"><i class="bi bi-play-circle me-1"></i>Resume platform access</button></form>
           {% else %}
@@ -52,11 +57,12 @@
           <hr>
           <form method="post" action="{% url 'user_management_action' membership.pk %}" onsubmit="return confirm('Permanently delete this MoviesHub account and linked website data? This does not unsubscribe the person from Telegram.');">{% csrf_token %}<input type="hidden" name="action" value="delete"><button class="btn btn-danger w-100" type="submit"><i class="bi bi-trash me-1"></i>Delete MoviesHub account</button></form>
           <div class="form-text mt-2">Delete removes the platform account and linked data. The Telegram channel membership is not changed.</div>
+          {% endif %}
         </div>
       </div>
 
-      <div class="card border-0 shadow-sm rounded-4">
-        <div class="card-header bg-white border-0 px-4 pt-3"><h5 class="mb-0">Staff note</h5></div>
+      <div class="card rounded-4">
+        <div class="card-header px-4 pt-3"><h5 class="mb-0">Staff note</h5></div>
         <div class="card-body px-4">
           <form method="post" action="{% url 'update_user_admin_note' membership.pk %}">{% csrf_token %}<textarea name="admin_note" class="form-control" rows="4" maxlength="4000" placeholder="Internal note for MoviesHub staff…">{{ membership.admin_note }}</textarea><button class="btn btn-outline-primary mt-2" type="submit">Save note</button></form>
           <div class="form-text mt-2">Only staff can see this note.</div>
@@ -72,8 +78,8 @@
         <div class="col-6 col-md-3"><div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body"><div class="small text-muted">Ratings</div><div class="fs-3 fw-bold">{{ rating_count|intcomma }}</div></div></div></div>
       </div>
 
-      <div class="card border-0 shadow-sm rounded-4">
-        <div class="card-header bg-white border-0 px-4 pt-3 d-flex justify-content-between align-items-center"><h5 class="mb-0">Activity timeline</h5><span class="small text-muted">{{ page_obj.paginator.count|intcomma }} events recorded</span></div>
+      <div class="card rounded-4">
+        <div class="card-header px-4 pt-3 d-flex justify-content-between align-items-center"><h5 class="mb-0">Activity timeline</h5><span class="small text-muted">{{ page_obj.paginator.count|intcomma }} events recorded</span></div>
         <div class="card-body px-4">
           {% for event in events %}
           <div class="d-flex gap-3 py-3 {% if not forloop.last %}border-bottom{% endif %}">
@@ -88,7 +94,7 @@
           <div class="text-center py-5"><i class="bi bi-clock-history fs-1 text-muted"></i><p class="text-muted mb-0 mt-2">No tracked activity has been recorded yet.</p></div>
           {% endfor %}
         </div>
-        {% if page_obj.has_other_pages %}<div class="card-footer bg-white border-0"><nav><ul class="pagination pagination-sm justify-content-end mb-0">{% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}<li class="page-item disabled"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>{% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}</ul></nav></div>{% endif %}
+        {% if page_obj.has_other_pages %}<div class="card-footer"><nav><ul class="pagination pagination-sm justify-content-end mb-0">{% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}<li class="page-item disabled"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>{% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}</ul></nav></div>{% endif %}
       </div>
       <div class="small text-muted mt-3">Activity tracking begins after this update is deployed. Historical views, downloads and clicks cannot be reconstructed from the previous aggregate movie counters.</div>
     </div>
