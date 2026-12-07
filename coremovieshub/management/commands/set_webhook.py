@@ -28,6 +28,7 @@ class Command(BaseCommand):
                     "allowed_updates": [
                         "message", "edited_message", "channel_post",
                         "edited_channel_post", "callback_query", "my_chat_member",
+                        "chat_member",
                     ],
                 },
                 timeout=(5, 15),

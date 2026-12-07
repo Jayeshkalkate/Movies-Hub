@@ -73,16 +73,19 @@ class MembershipVerificationAdmin(admin.ModelAdmin):
         "user",
         "telegram_id",
         "membership_status",
+        "account_created_from_telegram",
         "verified_at",
     )
 
     list_filter = (
         "membership_status",
+        "account_created_from_telegram",
     )
 
     search_fields = (
         "user__username",
         "telegram_id",
+        "telegram_username",
     )
 
     ordering = (

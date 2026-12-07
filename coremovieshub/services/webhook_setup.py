@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_UPDATES = [
     "message", "edited_message", "channel_post",
-    "edited_channel_post", "callback_query", "my_chat_member",
+    "edited_channel_post", "callback_query", "my_chat_member", "chat_member",
 ]
 
 

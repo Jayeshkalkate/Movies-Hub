@@ -115,6 +115,10 @@ urlpatterns = [
          views.telegram_webhook,
          name="telegram_webhook"),
 
+    path("telegram/login/",
+         views.telegram_login,
+         name="telegram_login"),
+
     path("healthz/",
          views.healthz,
          name="healthz"),

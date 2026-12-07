@@ -9,6 +9,7 @@ from telegram.ext import (
     MessageHandler,
     CallbackQueryHandler,
     ConversationHandler,
+    ChatMemberHandler,
     filters,
 )
 
@@ -25,6 +26,7 @@ from .handlers import (
     digest_subscribe,
     digest_unsubscribe,
     telegram_queue_error_handler,
+    handle_chat_member,
     TITLE,
     CATEGORY_STATE,
     YEAR,
@@ -42,6 +44,12 @@ def setup_bot():
     )
 
     application.add_error_handler(telegram_queue_error_handler)
+
+    # Requires the bot to be an administrator in MAIN_CHANNEL_ID and the
+    # webhook to request the chat_member update type.
+    application.add_handler(
+        ChatMemberHandler(handle_chat_member, ChatMemberHandler.CHAT_MEMBER)
+    )
 
     # Basic Commands
     application.add_handler(

@@ -87,6 +87,18 @@ class MembershipVerification(models.Model):
         null=True
     )
 
+    telegram_language_code = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        help_text="Language code exposed by Telegram, when available.",
+    )
+
+    account_created_from_telegram = models.BooleanField(
+        default=False,
+        help_text="True when this MoviesHub account was created from a channel join event.",
+    )
+
     membership_status = models.BooleanField(default=False)
 
     verification_code = models.CharField(
@@ -102,6 +114,15 @@ class MembershipVerification(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["telegram_id"],
+                condition=models.Q(telegram_id__isnull=False) & ~models.Q(telegram_id=""),
+                name="unique_telegram_membership_id",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.user.username} - {'Verified' if self.membership_status else 'Not Verified'}"

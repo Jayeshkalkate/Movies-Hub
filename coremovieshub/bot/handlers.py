@@ -33,6 +33,7 @@ from coremovieshub.models import (
 )
 from coremovieshub.telegram_utils import check_telegram_membership
 from coremovieshub.services.universe_linker import auto_link_movie
+from coremovieshub.services.telegram_accounts import sync_channel_membership
 from coremovieshub.utils.log_sanitizer import sanitize_external_error
 
 # Import the metadata manager (assumed to be at metadata.manager)
@@ -380,6 +381,49 @@ async def verify_membership(telegram_id: int, verification_code: str = None) -> 
 
 # ------------------- /start Command -------------------
 
+async def handle_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Create/update a MoviesHub account when someone joins the main channel."""
+    change = update.chat_member
+    if not change or not getattr(change, "chat", None):
+        return
+
+    if settings.MAIN_CHANNEL_ID is None or str(change.chat.id) != str(settings.MAIN_CHANNEL_ID):
+        return
+
+    member = change.new_chat_member
+    telegram_user = getattr(member, "user", None)
+    if not telegram_user or getattr(telegram_user, "is_bot", False):
+        return
+
+    profile = {
+        "id": telegram_user.id,
+        "first_name": getattr(telegram_user, "first_name", ""),
+        "last_name": getattr(telegram_user, "last_name", ""),
+        "username": getattr(telegram_user, "username", ""),
+        "language_code": getattr(telegram_user, "language_code", ""),
+    }
+    status = getattr(member, "status", "left")
+    is_member = getattr(member, "is_member", None)
+
+    try:
+        verification = await sync_to_async(sync_channel_membership, thread_sensitive=True)(
+            chat_id=change.chat.id,
+            telegram_user=profile,
+            status=status,
+            is_member=is_member,
+        )
+        if verification:
+            logger.info(
+                "Synced Telegram channel membership for account_id=%s active=%s created_from_telegram=%s",
+                verification.user_id,
+                verification.membership_status,
+                verification.account_created_from_telegram,
+            )
+    except Exception as exc:  # noqa: BLE001 - queue retries failed updates
+        logger.error("Telegram member sync failed (%s)", type(exc).__name__)
+        raise
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle /start command with optional deep‑link verification."""
     user = update.effective_user
@@ -399,12 +443,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard = [[InlineKeyboardButton("🌐 Open Website", url=settings.BASE_URL)]]
         await update.message.reply_text(
             "🎬 Welcome to MoviesHub!\n\n"
-            "To access movies:\n"
-            "1️⃣ Register on website\n"
-            "2️⃣ Login\n"
-            "3️⃣ Verify Telegram\n"
-            "4️⃣ Join required channels\n"
-            "5️⃣ Start exploring MoviesHub\n\n"
+            "Join our official channel and MoviesHub will automatically create your website account.\n"
+            "Then open the website and choose ‘Login with Telegram’ to access your account.\n\n"
+            "We only use the Telegram profile details Telegram shares with the bot (your Telegram ID, display name, public username and language code when available).\n\n"
             "Subscribe to the weekly discovery digest with /digest_subscribe.\n"
             "Stop it any time with /digest_unsubscribe.",
             reply_markup=InlineKeyboardMarkup(keyboard),

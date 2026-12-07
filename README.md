@@ -24,6 +24,8 @@ SceneSeek: https://sceneseek-web.onrender.com/
 ## Main features
 
 - User registration, login, profile management and Telegram verification.
+- Automatic MoviesHub account creation for new members of the main Telegram
+  channel, plus a signed **Continue with Telegram** website login flow.
 - Existing movie watchlists, plus new 1–10 community ratings.
 - User-specific recommendations based on genres, categories, content types,
   language preferences, watchlists and highly rated titles.
@@ -66,6 +68,20 @@ pip install -r requirements.txt
 python manage.py migrate
 python manage.py runserver
 ```
+
+## Automatic Telegram account creation
+
+New members who join the configured `MAIN_CHANNEL_ID` channel are automatically
+created as MoviesHub users when Telegram delivers the `chat_member` event. They
+can then open the website and use **Continue with Telegram** to create a browser
+session. Members who leave lose access to the library and downloads until they
+rejoin. The bot must be an administrator in the channel, and the Telegram Login
+Widget domain must be registered with `@BotFather` using `/setdomain`.
+
+See [TELEGRAM_AUTO_ACCOUNT_SETUP.md](TELEGRAM_AUTO_ACCOUNT_SETUP.md) for the
+one-time Telegram setup, deployment steps, data fields and existing-member
+limitations. Telegram does not disclose members' phone numbers or email
+addresses through these flows.
 
 ## Telegram weekly digest
 

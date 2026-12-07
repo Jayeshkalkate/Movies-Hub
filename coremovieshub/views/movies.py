@@ -69,6 +69,7 @@ from ..services.gemini_search import (
     rank_titles_with_gemini,
 )
 from ..services.recommendations import get_recommendations
+from ..services.telegram_accounts import can_access_telegram_content
 from ..services.personalized_recommendations import get_personalized_recommendations
 from ..services.where_to_watch import get_watch_options
 from ..services.telegram_upload import upload_video_to_channel
@@ -228,6 +229,10 @@ def website_download(request, movie_id):
       * no bot `file_id` (e.g. a backfilled title) → Telegram post
       * file > 20 MB                               → Telegram post
     """
+    if not can_access_telegram_content(request.user):
+        messages.warning(request, "Your MoviesHub access is paused because you are no longer in the official Telegram channel. Rejoin to restore access.")
+        return redirect("home")
+
     movie = get_object_or_404(TelegramMovie, id=movie_id)
 
     # No bot file_id — backfilled or legacy movie. Use the post link.
@@ -322,6 +327,10 @@ def website_download(request, movie_id):
 @login_required
 def video_list(request):
     """Public movie library (paginated, filterable)."""
+    if not can_access_telegram_content(request.user):
+        messages.warning(request, "Your MoviesHub access is paused because you are no longer in the official Telegram channel. Rejoin to restore access.")
+        return redirect("home")
+
     movies = (
         TelegramMovie.objects
         .select_related("category", "channel")
@@ -372,6 +381,10 @@ def download_movie(request, movie_id):
          link — that link opens the *specific post*, not the group
          search page, so no browsing is required.
     """
+    if not can_access_telegram_content(request.user):
+        messages.warning(request, "Your MoviesHub access is paused because you are no longer in the official Telegram channel. Rejoin to restore access.")
+        return redirect("home")
+
     movie = get_object_or_404(TelegramMovie, id=movie_id)
 
     # 1. Inline streaming, when we can (real Bot API file_id + small file)

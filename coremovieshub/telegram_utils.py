@@ -35,7 +35,8 @@ async def check_telegram_membership(user_telegram_id: int, chat_id: int) -> bool
 
                 return False
 
-            status = data["result"]["status"]
+            member = data["result"]
+            status = member["status"]
 
             logger.info(
                 "User %s status = %s",
@@ -47,7 +48,7 @@ async def check_telegram_membership(user_telegram_id: int, chat_id: int) -> bool
                 "member",
                 "administrator",
                 "creator",
-            )
+            ) or (status == "restricted" and bool(member.get("is_member")))
 
     except Exception as exc:
         logger.warning("getChatMember failed (%s): %s", type(exc).__name__, sanitize_external_error(exc, limit=500))
