@@ -18,6 +18,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from coremovieshub.models import MembershipVerification
+from coremovieshub.services.user_activity import record_user_activity
 
 MEMBER_STATUSES = {"member", "administrator", "creator"}
 
@@ -53,14 +54,16 @@ def sync_channel_membership(
     telegram_user: dict[str, Any],
     status: str,
     is_member: bool | None = None,
+    record_join_event: bool = True,
 ) -> MembershipVerification | None:
-    """Make concurrent join-event and web-login account creation idempotent."""
+    """Idempotently sync membership learned from join updates, login or /start."""
     try:
         return _sync_channel_membership_atomic(
             chat_id=chat_id,
             telegram_user=telegram_user,
             status=status,
             is_member=is_member,
+            record_join_event=record_join_event,
         )
     except IntegrityError:
         telegram_id = str(telegram_user.get("id") or "").strip()
@@ -88,6 +91,7 @@ def _sync_channel_membership_atomic(
     telegram_user: dict[str, Any],
     status: str,
     is_member: bool | None = None,
+    record_join_event: bool = True,
 ) -> MembershipVerification | None:
     """Create/update the account when joining the configured channel.
 
@@ -115,6 +119,11 @@ def _sync_channel_membership_atomic(
         if verification and verification.membership_status:
             verification.membership_status = False
             verification.save(update_fields=["membership_status"])
+            record_user_activity(
+                verification.user,
+                "channel_left",
+                "Left the official MoviesHub Telegram channel",
+            )
         return verification
 
     User = get_user_model()
@@ -124,6 +133,7 @@ def _sync_channel_membership_atomic(
     language_code = _clean_text(telegram_user.get("language_code"), 20)
 
     created = False
+    was_member = bool(verification and verification.membership_status)
     if verification:
         user = verification.user
     else:
@@ -158,6 +168,17 @@ def _sync_channel_membership_atomic(
     verification.membership_status = True
     verification.verified_at = timezone.now()
     verification.save()
+    if created:
+        creation_summary = (
+            "MoviesHub account created from a Telegram channel join"
+            if record_join_event
+            else "MoviesHub account created after Telegram membership was confirmed"
+        )
+        record_user_activity(user, "account_created", creation_summary)
+    if not was_member and record_join_event:
+        record_user_activity(
+            user, "channel_joined", "Joined the official MoviesHub Telegram channel"
+        )
     return verification
 
 
@@ -215,7 +236,13 @@ def can_access_telegram_content(user) -> bool:
     """
     if not getattr(user, "is_authenticated", False):
         return False
+    if not getattr(user, "is_active", True):
+        return False
     verification = MembershipVerification.objects.filter(user=user).first()
-    if not verification or not verification.account_created_from_telegram:
+    if not verification:
+        return True
+    if verification.admin_paused:
+        return False
+    if not verification.account_created_from_telegram:
         return True
     return bool(verification.membership_status)

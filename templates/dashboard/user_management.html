@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}User Management | MoviesHub{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <a href="{% url 'admin_dashboard' %}" class="text-decoration-none small">← Admin dashboard</a>
+      <h2 class="mb-1 mt-2"><i class="bi bi-people-fill me-2"></i>User Management</h2>
+      <p class="text-muted mb-0">Review linked accounts, channel membership, and member activity.</p>
+    </div>
+    <a href="{% url 'admin_dashboard' %}" class="btn btn-outline-secondary">Back to dashboard</a>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm border-0 rounded-4"><div class="card-body"><div class="small text-muted">Known Telegram accounts</div><div class="fs-2 fw-bold">{{ stats.known_members|intcomma }}</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm border-0 rounded-4"><div class="card-body"><div class="small text-muted">Active channel members</div><div class="fs-2 fw-bold text-success">{{ stats.active_members|intcomma }}</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm border-0 rounded-4"><div class="card-body"><div class="small text-muted">Paused accounts</div><div class="fs-2 fw-bold text-warning">{{ stats.paused_members|intcomma }}</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm border-0 rounded-4"><div class="card-body"><div class="small text-muted">Created from Telegram</div><div class="fs-2 fw-bold text-info">{{ stats.telegram_accounts|intcomma }}</div></div></div></div>
+  </div>
+
+  <div class="alert alert-info border-0 rounded-4">
+    <div class="fw-semibold mb-1"><i class="bi bi-info-circle me-1"></i>About Telegram subscriber data</div>
+    This page lists members MoviesHub has learned about from join updates, Telegram sign-ins, or the sync tools below. Telegram's Bot API does not provide a complete channel subscriber roster. Bot accounts are not created as MoviesHub users. For existing subscribers, ask each person to open the MoviesHub bot and tap Start once; the bot checks membership and syncs their account. Staff can also enter a numeric Telegram user ID below when it is already known.
+  </div>
+
+  <div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-header bg-white border-0 pt-3 px-4">
+      <h5 class="mb-0">Add / sync an existing channel member</h5>
+    </div>
+    <div class="card-body px-4">
+      <form method="post" action="{% url 'add_existing_telegram_member' %}" class="row g-2 align-items-end">
+        {% csrf_token %}
+        <div class="col-md-6">
+          <label for="telegram_id" class="form-label">Telegram numeric user ID</label>
+          <input class="form-control" id="telegram_id" name="telegram_id" inputmode="numeric" pattern="[0-9]+" maxlength="20" placeholder="e.g. 123456789" required>
+          <div class="form-text">The bot must be an administrator in the configured channel.</div>
+        </div>
+        <div class="col-md-auto"><button class="btn btn-primary" type="submit" {% if not main_channel_configured %}disabled{% endif %}><i class="bi bi-person-plus me-1"></i>Verify and add</button></div>
+        {% if not main_channel_configured %}<div class="col-12"><small class="text-danger">MAIN_CHANNEL_ID is not configured on the server.</small></div>{% endif %}
+      </form>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm rounded-4">
+    <div class="card-header bg-white border-0 px-4 pt-3">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0">Accounts and subscribers</h5>
+        <span class="text-muted small">{{ page_obj.paginator.count|intcomma }} record{{ page_obj.paginator.count|pluralize }}</span>
+      </div>
+      <form method="get" class="row g-2 mt-2 mb-2">
+        <div class="col-md-6"><input class="form-control" type="search" name="q" value="{{ query }}" placeholder="Search name, username, email or Telegram ID"></div>
+        <div class="col-md-3">
+          <select class="form-select" name="status">
+            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All records</option>
+            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active members</option>
+            <option value="paused" {% if status_filter == 'paused' %}selected{% endif %}>Paused accounts</option>
+            <option value="left" {% if status_filter == 'left' %}selected{% endif %}>Left channel</option>
+            <option value="telegram" {% if status_filter == 'telegram' %}selected{% endif %}>Telegram-linked</option>
+            <option value="website" {% if status_filter == 'website' %}selected{% endif %}>Website-only</option>
+          </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2"><button class="btn btn-outline-primary flex-grow-1" type="submit">Filter</button><a class="btn btn-outline-secondary" href="{% url 'user_management' %}">Reset</a></div>
+      </form>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th class="ps-4">User</th><th>Telegram</th><th>Status</th><th>MoviesHub record</th><th>Last login</th><th>Last activity</th><th>Activity events</th><th class="text-end pe-4">Manage</th></tr></thead>
+        <tbody>
+          {% for membership in memberships %}
+          <tr>
+            <td class="ps-4">
+              <div class="fw-semibold">{{ membership.user.get_full_name|default:membership.user.username }}</div>
+              <div class="small text-muted">@{{ membership.user.username }}{% if membership.user.email %} · {{ membership.user.email }}{% endif %}</div>
+              {% if membership.account_created_from_telegram %}<span class="badge text-bg-info mt-1">Auto-created</span>{% endif %}
+            </td>
+            <td>
+              {% if membership.telegram_id %}
+                <div>@{{ membership.telegram_username|default:"no public username" }}</div>
+                <div class="small text-muted">ID: {{ membership.telegram_id }}</div>
+              {% else %}<span class="text-muted">Not linked</span>{% endif %}
+            </td>
+            <td>
+              {% if membership.admin_paused or not membership.user.is_active %}<span class="badge text-bg-warning">Paused</span>
+              {% elif membership.membership_status %}<span class="badge text-bg-success">Active</span>
+              {% elif membership.telegram_id %}<span class="badge text-bg-secondary">Not in channel</span>
+              {% else %}<span class="badge text-bg-light">Website account</span>{% endif %}
+            </td>
+            <td class="small">{{ membership.created_at|date:"d M Y" }}<div class="text-muted">Last verified: {{ membership.verified_at|date:"d M Y, H:i"|default:"—" }}</div></td>
+            <td class="small">{{ membership.user.last_login|date:"d M Y, H:i"|default:"Never" }}</td>
+            <td class="small">{{ membership.last_activity|date:"d M Y, H:i"|default:"—" }}</td>
+            <td>{{ membership.activity_count|intcomma }}</td>
+            <td class="text-end pe-4"><a class="btn btn-sm btn-outline-primary" href="{% url 'user_management_detail' membership.pk %}"><i class="bi bi-sliders me-1"></i>Manage</a></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center py-5"><i class="bi bi-people fs-1 text-muted"></i><p class="text-muted mb-0 mt-2">No account records match this filter yet.</p></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+    <div class="card-footer bg-white border-0 px-4 py-3">
+      <nav aria-label="User pages"><ul class="pagination pagination-sm mb-0 justify-content-end">
+        {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?q={{ query|urlencode }}&status={{ status_filter }}&page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?q={{ query|urlencode }}&status={{ status_filter }}&page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}
+      </ul></nav>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

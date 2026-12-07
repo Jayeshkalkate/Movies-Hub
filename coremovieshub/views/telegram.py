@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 
 from ..models import TelegramWebhookUpdate
 
+
 logger = logging.getLogger(__name__)
 MAX_WEBHOOK_BODY_BYTES = 1024 * 1024
 
@@ -179,6 +180,7 @@ def telegram_login(request):
         chat_id=channel_id,
         telegram_user=profile,
         status="member",
+        record_join_event=False,
     )
     if not verification:
         return JsonResponse({"ok": False, "error": "Could not create your MoviesHub account."}, status=500)

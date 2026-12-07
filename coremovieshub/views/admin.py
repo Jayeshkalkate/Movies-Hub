@@ -278,8 +278,11 @@ def admin_dashboard(request):
         "total_channels": TelegramChannel.objects.count(),
         "total_universes": CinematicUniverse.objects.count(),
         "verified_users": MembershipVerification.objects.filter(
-            membership_status=True
+            membership_status=True, admin_paused=False, user__is_active=True
         ).count(),
+        "known_telegram_members": MembershipVerification.objects.exclude(
+            telegram_id__isnull=True
+        ).exclude(telegram_id="").count(),
         "latest_movies": (
             TelegramMovie.objects
             .select_related("category")

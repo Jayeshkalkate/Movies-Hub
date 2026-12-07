@@ -18,6 +18,7 @@ from .models import (
     MovieRating,
     TelegramDigestSubscription,
     TelegramWebhookUpdate,
+    UserActivityEvent,
 )
 
 admin.site.register(CustomUser, UserAdmin)
@@ -73,12 +74,14 @@ class MembershipVerificationAdmin(admin.ModelAdmin):
         "user",
         "telegram_id",
         "membership_status",
+        "admin_paused",
         "account_created_from_telegram",
         "verified_at",
     )
 
     list_filter = (
         "membership_status",
+        "admin_paused",
         "account_created_from_telegram",
     )
 
@@ -393,3 +396,13 @@ def requeue_failed_telegram_updates(modeladmin, request, queryset):
 
 # Add the safe retry action to the queue admin.
 TelegramWebhookUpdateAdmin.actions = [requeue_failed_telegram_updates]
+
+
+@admin.register(UserActivityEvent)
+class UserActivityEventAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "event_type", "target_username", "target_telegram_id", "summary", "actor")
+    list_filter = ("event_type", "created_at")
+    search_fields = ("target_username", "target_telegram_id", "summary", "actor__username")
+    readonly_fields = ("user", "actor", "event_type", "summary", "target_username", "target_telegram_id", "metadata", "created_at")
+    ordering = ("-created_at",)
+

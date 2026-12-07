@@ -51,6 +51,7 @@ from ..forms import (
     TelegramMovieEditForm,
     TelegramMovieUploadForm,
 )
+from ..services.user_activity import record_user_activity
 from ..models import (
     Category,
     CinematicUniverse,
@@ -89,6 +90,7 @@ def edit_profile(request):
         form = CustomUserChangeForm(request.POST, instance=request.user)
         if form.is_valid():
             form.save()
+            record_user_activity(request.user, "profile_updated", "Updated MoviesHub profile")
             messages.success(request, "Profile updated successfully.")
             return redirect("profile")
     else:
@@ -103,6 +105,7 @@ def register(request):
         if form.is_valid():
             user = form.save()
             login(request, user)
+            record_user_activity(user, "account_created", "Created a MoviesHub website account")
             messages.success(request, "Registration successful!")
             return redirect("home")
     else:

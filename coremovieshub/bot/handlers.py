@@ -434,6 +434,31 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     raw_code = context.args[0].strip() if context.args else None
     verification_code = None
 
+    # Existing channel subscribers can tap /start once to let MoviesHub
+    # identify and sync their account. Telegram does not expose a full roster
+    # of historic channel members to bots, so this is the opt-in backfill path.
+    if settings.MAIN_CHANNEL_ID is not None:
+        try:
+            currently_in_channel = await check_telegram_membership(
+                telegram_id, settings.MAIN_CHANNEL_ID
+            )
+            if currently_in_channel:
+                profile = {
+                    "id": telegram_id,
+                    "first_name": getattr(user, "first_name", ""),
+                    "last_name": getattr(user, "last_name", ""),
+                    "username": getattr(user, "username", ""),
+                    "language_code": getattr(user, "language_code", ""),
+                }
+                await sync_to_async(sync_channel_membership, thread_sensitive=True)(
+                    chat_id=settings.MAIN_CHANNEL_ID,
+                    telegram_user=profile,
+                    status="member",
+                    record_join_event=False,
+                )
+        except Exception as exc:  # noqa: BLE001 - bot must still show its welcome message
+            logger.warning("/start member sync failed (%s)", type(exc).__name__)
+
     if raw_code and raw_code.startswith("verify_"):
         verification_code = raw_code.replace("verify_", "", 1).strip()
         logger.info("Telegram verification link received for user %s", telegram_id)
@@ -444,6 +469,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(
             "🎬 Welcome to MoviesHub!\n\n"
             "Join our official channel and MoviesHub will automatically create your website account.\n"
+            "Already subscribed? Tap /start here once and MoviesHub will check your channel membership and sync your account.\n"
             "Then open the website and choose ‘Login with Telegram’ to access your account.\n\n"
             "We only use the Telegram profile details Telegram shares with the bot (your Telegram ID, display name, public username and language code when available).\n\n"
             "Subscribe to the weekly discovery digest with /digest_subscribe.\n"

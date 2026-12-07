@@ -52,6 +52,7 @@ from ..forms import (
     TelegramMovieEditForm,
     TelegramMovieUploadForm,
 )
+from ..services.user_activity import record_user_activity
 from ..models import (
     Category,
     CinematicUniverse,
@@ -132,6 +133,10 @@ def movie_detail(request, movie_id):
     verification = None
     if request.user.is_authenticated:
         verification, _ = MembershipVerification.objects.get_or_create(user=request.user)
+        record_user_activity(
+            request.user, "movie_viewed", f"Viewed movie: {movie.title}",
+            metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
+        )
 
     # Increment view counter (atomic)
     TelegramMovie.objects.filter(id=movie.id).update(views=F("views") + 1)
@@ -200,7 +205,12 @@ def movie_detail(request, movie_id):
 
 @login_required
 def remove_from_watchlist(request, movie_id):
+    movie = get_object_or_404(TelegramMovie, pk=movie_id)
     WatchList.objects.filter(user=request.user, movie_id=movie_id).delete()
+    record_user_activity(
+        request.user, "watchlist_removed", f"Removed from watchlist: {movie.title}",
+        metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
+    )
     messages.success(request, "Removed from your watchlist.")
     return redirect("my_watchlist")
 
@@ -386,6 +396,10 @@ def download_movie(request, movie_id):
         return redirect("home")
 
     movie = get_object_or_404(TelegramMovie, id=movie_id)
+    record_user_activity(
+        request.user, "movie_download", f"Requested download: {movie.title}",
+        metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
+    )
 
     # 1. Inline streaming, when we can (real Bot API file_id + small file)
     if movie.can_download_from_website and movie.telegram_file_id:
@@ -412,6 +426,10 @@ def add_to_watchlist(request, movie_id):
     _, created = WatchList.objects.get_or_create(user=request.user, movie=movie)
 
     if created:
+        record_user_activity(
+            request.user, "watchlist_added", f"Added to watchlist: {movie.title}",
+            metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
+        )
         messages.success(request, f"Added “{movie.title}” to your watchlist.")
     else:
         messages.info(request, f"“{movie.title}” is already in your watchlist.")
@@ -429,6 +447,11 @@ def search_movies(request):
     an empty filter set.
     """
     query = (request.GET.get("q") or "").strip()
+    if query and request.user.is_authenticated:
+        record_user_activity(
+            request.user, "searched", "Searched the MoviesHub library",
+            metadata={"query_length": min(len(query), 200)},
+        )
     use_ai = request.GET.get("ai", "1") == "1"
     movies_qs = TelegramMovie.objects.select_related("category", "channel")
 
@@ -611,6 +634,10 @@ def rate_movie(request, movie_id):
             "Ratings are temporarily unavailable while the database is being updated. Please try again shortly.",
         )
         return redirect("movie_detail", movie_id=movie.pk)
+    record_user_activity(
+        request.user, "movie_rated", f"Rated {movie.title}: {score}/10",
+        metadata={"movie_id": movie.pk, "movie_title": movie.title[:200], "score": score},
+    )
     messages.success(request, "Your rating has been saved.")
     return redirect("movie_detail", movie_id=movie.pk)
 
@@ -675,4 +702,9 @@ def watch_movie(request, movie_id):
         )
         return redirect("movie_detail", movie_id=movie.id)
 
+    if request.user.is_authenticated:
+        record_user_activity(
+            request.user, "trailer_played", f"Played trailer: {movie.title}",
+            metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
+        )
     return HttpResponseRedirect(trailer_url)

@@ -134,6 +134,12 @@ urlpatterns = [
          views.admin_dashboard,
          name="admin_dashboard"),
 
+    path("dashboard/users/", views.user_management, name="user_management"),
+    path("dashboard/users/add-telegram/", views.add_existing_telegram_member, name="add_existing_telegram_member"),
+    path("dashboard/users/<int:membership_id>/", views.user_management_detail, name="user_management_detail"),
+    path("dashboard/users/<int:membership_id>/action/", views.user_management_action, name="user_management_action"),
+    path("dashboard/users/<int:membership_id>/note/", views.update_user_admin_note, name="update_user_admin_note"),
+
     path("dashboard/movies/",
          views.movie_management,
          name="movie_management"),

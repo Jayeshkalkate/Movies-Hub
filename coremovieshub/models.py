@@ -96,7 +96,7 @@ class MembershipVerification(models.Model):
 
     account_created_from_telegram = models.BooleanField(
         default=False,
-        help_text="True when this MoviesHub account was created from a channel join event.",
+        help_text="True when this MoviesHub account was created after Telegram channel membership was confirmed.",
     )
 
     membership_status = models.BooleanField(default=False)
@@ -112,6 +112,21 @@ class MembershipVerification(models.Model):
         blank=True,
         null=True
     )
+
+    admin_paused = models.BooleanField(
+        default=False,
+        help_text="Staff can pause MoviesHub access without changing Telegram membership.",
+    )
+    admin_note = models.TextField(blank=True, default="")
+    admin_paused_at = models.DateTimeField(blank=True, null=True)
+    admin_paused_by = models.ForeignKey(
+        "coremovieshub.CustomUser",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="paused_telegram_accounts",
+    )
+    was_active_before_admin_pause = models.BooleanField(default=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -131,6 +146,63 @@ class MembershipVerification(models.Model):
 # =====================================================
 # TELEGRAM CHANNELS
 # =====================================================
+
+class UserActivityEvent(models.Model):
+    """Auditable user and staff actions in MoviesHub."""
+
+    class EventType(models.TextChoices):
+        ACCOUNT_CREATED = "account_created", "Account created"
+        CHANNEL_JOINED = "channel_joined", "Joined Telegram channel"
+        CHANNEL_LEFT = "channel_left", "Left Telegram channel"
+        CHANNEL_REMOVED = "channel_removed", "Removed from Telegram channel"
+        TELEGRAM_LOGIN = "telegram_login", "Signed in with Telegram"
+        LOGIN = "login", "Signed in"
+        LOGOUT = "logout", "Signed out"
+        PROFILE_UPDATED = "profile_updated", "Profile updated"
+        MOVIE_VIEWED = "movie_viewed", "Viewed movie"
+        TRAILER_PLAYED = "trailer_played", "Played trailer"
+        MOVIE_DOWNLOAD = "movie_download", "Requested movie download"
+        WATCHLIST_ADDED = "watchlist_added", "Added to watchlist"
+        WATCHLIST_REMOVED = "watchlist_removed", "Removed from watchlist"
+        MOVIE_RATED = "movie_rated", "Rated movie"
+        SEARCHED = "searched", "Searched movie library"
+        ADMIN_ADDED = "admin_added", "Added by staff"
+        ADMIN_PAUSED = "admin_paused", "Access paused by staff"
+        ADMIN_RESUMED = "admin_resumed", "Access resumed by staff"
+        ADMIN_NOTE_UPDATED = "admin_note_updated", "Staff note updated"
+        ADMIN_DELETED = "admin_deleted", "Account deleted by staff"
+
+    user = models.ForeignKey(
+        "coremovieshub.CustomUser",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="activity_events",
+    )
+    actor = models.ForeignKey(
+        "coremovieshub.CustomUser",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="user_management_actions",
+    )
+    event_type = models.CharField(max_length=32, choices=EventType.choices, db_index=True)
+    summary = models.CharField(max_length=255)
+    target_username = models.CharField(max_length=150, blank=True, default="")
+    target_telegram_id = models.CharField(max_length=50, blank=True, default="")
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="user_activity_user_date_idx"),
+            models.Index(fields=["event_type", "-created_at"], name="user_activity_type_date_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.summary} ({self.created_at:%Y-%m-%d %H:%M})"
+
 
 class TelegramChannel(models.Model):
     name = models.CharField(max_length=100, unique=True)

@@ -92,7 +92,7 @@ INSTALLED_APPS = [
     "storages",
 
     # Local
-    "coremovieshub",
+    "coremovieshub.apps.CoremovieshubConfig",
 ]
 
 

@@ -13,4 +13,6 @@ class CoremovieshubConfig(AppConfig):
         # The Telegram bot is NOT started here. Webhook updates are queued by
         # the web process and consumed by `python manage.py process_telegram_updates`
         # (or polled locally with `python manage.py runbot`).
+        # Register user activity audit signals without starting the Telegram bot.
+        from . import signals  # noqa: F401
         logger.debug("coremovieshub ready; Telegram bot runs via management command.")

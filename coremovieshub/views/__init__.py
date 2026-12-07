@@ -6,3 +6,5 @@ from .verification import verification_expired, verify_telegram, join_channel, c
 from .admin import movie_management, add_category, delete_movie, upload_movie, edit_movie, admin_dashboard
 from .pages import healthz, contact, about, home, favicon
 from .multiverse import multiverse_detail, multiverse_list
+
+from .user_management import (user_management, user_management_detail, user_management_action, add_existing_telegram_member, update_user_admin_note)

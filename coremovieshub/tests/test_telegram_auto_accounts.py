@@ -127,6 +127,26 @@ class TelegramAutoAccountTests(TestCase):
         self.assertFalse(updated.account_created_from_telegram)
         self.assertTrue(updated.membership_status)
 
+
+    def test_backfill_does_not_log_a_new_join_event(self):
+        from coremovieshub.models import UserActivityEvent
+
+        verification = sync_channel_membership(
+            chat_id=MAIN_CHANNEL,
+            telegram_user=self.profile,
+            status="member",
+            record_join_event=False,
+        )
+        self.assertIsNotNone(verification)
+        self.assertTrue(UserActivityEvent.objects.filter(
+            user=verification.user,
+            event_type=UserActivityEvent.EventType.ACCOUNT_CREATED,
+        ).exists())
+        self.assertFalse(UserActivityEvent.objects.filter(
+            user=verification.user,
+            event_type=UserActivityEvent.EventType.CHANNEL_JOINED,
+        ).exists())
+
     def test_login_widget_signature_and_expiry_are_checked(self):
         payload = signed_login_payload()
         self.assertTrue(validate_telegram_login_payload(payload))

@@ -75,8 +75,9 @@ New members who join the configured `MAIN_CHANNEL_ID` channel are automatically
 created as MoviesHub users when Telegram delivers the `chat_member` event. They
 can then open the website and use **Continue with Telegram** to create a browser
 session. Members who leave lose access to the library and downloads until they
-rejoin. The bot must be an administrator in the channel, and the Telegram Login
-Widget domain must be registered with `@BotFather` using `/setdomain`.
+rejoin. Existing subscribers can send `/start` to the bot once to sync their
+account. The bot must be an administrator in the channel, and the Telegram
+Login Widget domain must be registered with `@BotFather` using `/setdomain`.
 
 See [TELEGRAM_AUTO_ACCOUNT_SETUP.md](TELEGRAM_AUTO_ACCOUNT_SETUP.md) for the
 one-time Telegram setup, deployment steps, data fields and existing-member
@@ -199,3 +200,17 @@ Set `DEBUG=false` on Render. Production settings also force debug off when Rende
 instance environment variables are present. TMDb API keys are redacted from
 request logs. If an API key has ever appeared in a shared log or screenshot,
 revoke it in the provider console and create a replacement.
+
+## Staff user management
+
+The staff dashboard now includes **Dashboard → Manage Users** (`/dashboard/users/`). It lists MoviesHub accounts and Telegram-linked profiles, with search and status filters. Staff can open a user's detail page to inspect the profile and activity timeline, pause or resume platform access, add an internal staff note, remove a member from the configured Telegram channel, or delete the MoviesHub account. These actions are separate: deleting a MoviesHub account does not unsubscribe the person from Telegram, and pausing a platform account does not remove them from the channel.
+
+Run the database migration after deploying:
+
+```bash
+python manage.py migrate --noinput
+```
+
+The Telegram bot must be an administrator in the configured channel with permission to manage members. New joins are recorded from `chat_member` updates. Existing channel subscribers who joined before account tracking was enabled can open the MoviesHub bot and send `/start` once; the bot checks their current channel membership and syncs their account. Staff can also use the **Add / sync an existing channel member** field when they already know a Telegram numeric user ID. Telegram's Bot API does not offer a full historic subscriber roster, so the dashboard only counts accounts MoviesHub has learned about—it must not be treated as an authoritative live Telegram subscriber count.
+
+Activity tracking starts after this version is deployed. The timeline records account creation, sign-ins/sign-outs, membership changes, movie detail views, trailer plays, download requests, watchlist changes, ratings, searches (without saving the search phrase), and staff actions. The old aggregate movie view/download counters cannot be retroactively attributed to individual users.

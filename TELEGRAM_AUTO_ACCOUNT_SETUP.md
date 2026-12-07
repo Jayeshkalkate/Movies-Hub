@@ -49,13 +49,31 @@ or scrape those details.
    on the website with Telegram. This makes the account-creation behavior
    transparent before members join.
 
-## Existing channel members
+## Existing channel members and dashboard sync
 
 Telegram does not provide bots with a general endpoint to enumerate every
 channel subscriber, so the project cannot bulk-import historic members just
-from the channel ID. Existing members can still create/activate their account
-by opening the website and completing **Continue with Telegram**; the sign-in
-endpoint validates their Telegram identity and checks live channel membership.
+from the channel ID. Each existing subscriber can open the MoviesHub bot and
+send `/start` once. The bot checks that person's current membership with
+`getChatMember` and syncs the Telegram ID and available public profile fields
+into MoviesHub. They can then sign in on the website using **Continue with
+Telegram**.
+
+Staff can also open **Admin Dashboard → Manage Users** and enter a known
+Telegram numeric user ID in the **Add / sync an existing channel member** field.
+MoviesHub verifies the ID against the configured channel before linking it.
+The page lists all MoviesHub accounts it knows about, supports search and
+status filters, and opens a per-user profile and activity timeline. Staff can
+pause/resume platform access, add internal notes, remove a person from the
+Telegram channel, or delete the MoviesHub account. Pausing does not remove a
+Telegram subscriber; deleting a MoviesHub account does not unsubscribe them
+from Telegram.
+
+Activity history starts accumulating after this version is deployed. It covers
+account creation, sign-in/sign-out, membership changes, movie details, trailer
+plays, download requests, watchlist changes, ratings, searches (without storing
+the search phrase), and staff actions. Old aggregate movie counters cannot be
+retroactively attributed to individual users.
 
 ## Local verification
 
