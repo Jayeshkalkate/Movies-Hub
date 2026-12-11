@@ -10,10 +10,10 @@
       <div class="card shadow-sm border-0 rounded-4">
         <div class="card-header bg-white py-3 border-bottom-0">
           <h2 class="mb-0 fw-bold text-primary">
-            <i class="bi bi-cloud-upload"></i> Upload Movie to Telegram
+            <i class="bi bi-cloud-upload"></i> Upload Content to MoviesHub
           </h2>
           <p class="text-muted mt-2 mb-0">
-            Fill in the details and select a movie file to upload
+            Upload an authorized media file to MoviesHub storage. Telegram mirroring is optional.
           </p>
         </div>
         <div class="card-body p-4">
@@ -29,16 +29,24 @@
 
             {% for field in form %}
               <div class="mb-4">
-                <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
-                  {{ field.label }}
-                  {% if field.field.required %}<span class="text-danger">*</span>{% endif %}
-                </label>
-
-                {{ field }}
+                {% if field.field.widget.input_type == 'checkbox' %}
+                  <div class="form-check">
+                    {{ field }}
+                    <label for="{{ field.id_for_label }}" class="form-check-label fw-semibold">
+                      {{ field.label }}
+                    </label>
+                  </div>
+                {% else %}
+                  <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
+                    {{ field.label }}
+                    {% if field.field.required %}<span class="text-danger">*</span>{% endif %}
+                  </label>
+                  {{ field }}
+                {% endif %}
 
                 {% if field.name == 'movie_file' %}
                   <div class="form-text text-muted small">
-                    Supported formats: MP4, MKV, AVI, MOV, WEBM (max 2 GB)
+                    Supported formats: MP4, MKV, AVI, MOV, WEBM (max 2 GB). MP4 (H.264/AAC) or WebM is recommended for browser playback. The file is saved to the configured MoviesHub media storage.
                   </div>
                 {% elif field.name == 'poster' %}
                   <div class="form-text text-muted small">
@@ -67,7 +75,7 @@
                 <i class="bi bi-arrow-left"></i> Cancel
               </a>
               <button type="submit" class="btn btn-primary px-5">
-                <i class="bi bi-upload"></i> Upload Movie
+                <i class="bi bi-upload"></i> Upload to MoviesHub
               </button>
             </div>
           </form>

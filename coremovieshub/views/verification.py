@@ -132,47 +132,13 @@ def verify_telegram(request):
 
 @login_required
 def join_channel(request, movie_id):
-    """
-    Require channel membership before allowing a specific download.
-
-    NOTE: `check_telegram_membership` is an async function and must be
-    called through `async_to_sync`, otherwise it returns a truthy
-    coroutine object and every check silently passes.
-    """
+    """Legacy route: direct users to the MoviesHub-hosted title page."""
     movie = get_object_or_404(TelegramMovie, id=movie_id)
-
-    verification = (
-        MembershipVerification.objects
-        .filter(user=request.user, membership_status=True)
-        .first()
-    )
-    if not verification or not verification.telegram_id:
-        messages.warning(request, "Please verify your Telegram account first.")
-        return redirect("verify_telegram")
-
-    if request.method == "POST":
-        try:
-            is_member = async_to_sync(check_telegram_membership)(
-                int(verification.telegram_id),
-                movie.channel.chat_id,
-            )
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "join_channel: check_telegram_membership failed: %s", exc
-            )
-            is_member = False
-
-        if is_member:
-            messages.success(request, "Verification successful.")
-            return redirect("download_movie", movie_id=movie.id)
-
-        messages.error(request, "Please join the channel first.")
-
-    return render(
+    messages.info(
         request,
-        "telegram/join_channel.html",
-        {"movie": movie},
+        "Telegram channel membership is not required for MoviesHub playback or downloads. Use the website player instead.",
     )
+    return redirect("movie_detail", movie_id=movie.pk)
 
 
 @login_required

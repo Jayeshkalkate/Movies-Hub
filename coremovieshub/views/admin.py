@@ -158,90 +158,78 @@ def delete_movie(request, movie_id):
 
 @staff_member_required
 def upload_movie(request):
+    """Upload licensed media to MoviesHub storage; Telegram mirroring is optional."""
     if request.method == "POST":
         form = TelegramMovieUploadForm(request.POST, request.FILES)
 
         if form.is_valid():
-            category = form.cleaned_data["category"]
-
-            try:
-                channel = TelegramChannel.objects.get(category=category)
-            except TelegramChannel.DoesNotExist:
-                messages.error(
-                    request,
-                    f"No Telegram channel configured for "
-                    f"category '{category.name}'.",
-                )
-                return redirect("upload_movie")
-
-            caption = (
-                f"{form.cleaned_data['title']}\n"
-                f"Year: {form.cleaned_data.get('year', 'N/A')}\n"
-                f"Quality: {form.cleaned_data.get('quality', 'N/A')}"
-            )
-
-            try:
-                sent_message = async_to_sync(upload_video_to_channel)(
-                    file_obj=request.FILES["movie_file"],
-                    chat_id=channel.chat_id,
-                    caption=caption,
-                )
-            except Exception as exc:  # noqa: BLE001
-                # Telegram exceptions may include Bot API URLs containing the
-                # bot token. Never expose or log their unredacted text.
-                logger.error(
-                    "Telegram upload failed (%s): %s",
-                    type(exc).__name__,
-                    sanitize_external_error(exc, limit=500),
-                )
-                messages.error(
-                    request,
-                    "Telegram upload failed. Check the bot/channel settings and try again.",
-                )
-                return redirect("upload_movie")
-
+            movie_file = form.cleaned_data["movie_file"]
             movie = form.save(commit=False)
-            movie.channel = channel
-            movie.telegram_message_id = sent_message.message_id
+            movie.channel = None
+            movie_file.seek(0)
+            movie.content_file.save(movie_file.name, movie_file, save=False)
+            movie.file_size_bytes = movie_file.size
+            movie.file_size = _format_media_size(movie_file.size)
 
-            # Capture file_id from either video or document
-            if sent_message.video:
-                movie.telegram_file_id = sent_message.video.file_id
-                if sent_message.video.file_size:
-                    movie.file_size = f"{round(sent_message.video.file_size / (1024 ** 3), 2)} GB"
-                    movie.file_size_bytes = sent_message.video.file_size
-            elif sent_message.document:
-                movie.telegram_file_id = sent_message.document.file_id
-                if sent_message.document.file_size:
-                    movie.file_size = f"{round(sent_message.document.file_size / (1024 ** 3), 2)} GB"
-                    movie.file_size_bytes = sent_message.document.file_size
+            telegram_warning = ""
+            if form.cleaned_data.get("publish_to_telegram"):
+                category = form.cleaned_data.get("category")
+                channel = TelegramChannel.objects.filter(category=category).first() if category else None
+                if not channel:
+                    telegram_warning = " No matching Telegram channel is configured, so no Telegram copy was created."
+                else:
+                    try:
+                        movie_file.seek(0)
+                        caption = (
+                            f"{form.cleaned_data['title']}\n"
+                            f"Year: {form.cleaned_data.get('year') or 'N/A'}\n"
+                            f"Quality: {form.cleaned_data.get('quality') or 'N/A'}"
+                        )
+                        sent_message = async_to_sync(upload_video_to_channel)(
+                            file_obj=movie_file,
+                            chat_id=channel.chat_id,
+                            caption=caption,
+                        )
+                        movie.channel = channel
+                        movie.telegram_message_id = sent_message.message_id
+                        if sent_message.video:
+                            movie.telegram_file_id = sent_message.video.file_id
+                        elif sent_message.document:
+                            movie.telegram_file_id = sent_message.document.file_id
 
-            # Build the t.me/c/... link
-            chat_link_part = str(channel.chat_id)
-            if chat_link_part.startswith("-100"):
-                chat_link_part = chat_link_part[4:]
+                        chat_link_part = str(channel.chat_id)
+                        if chat_link_part.startswith("-100"):
+                            chat_link_part = chat_link_part[4:]
+                        movie.telegram_message_link = (
+                            f"https://t.me/c/{chat_link_part}/{sent_message.message_id}"
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(
+                            "Optional Telegram mirror failed for movie upload (%s): %s",
+                            type(exc).__name__,
+                            sanitize_external_error(exc, limit=300),
+                        )
+                        telegram_warning = " The MoviesHub upload succeeded, but the optional Telegram copy failed."
 
-            movie.telegram_message_link = (
-                f"https://t.me/c/{chat_link_part}/{sent_message.message_id}"
-            )
             movie.save()
-
-            # Same auto-distribution the bot uses: no manual multiverse
-            # linking step needed for titles already in the registry.
             try:
                 auto_link_movie(movie)
             except Exception:
                 logger.exception("auto_link_movie failed for upload %s", movie.pk)
 
-            messages.success(
-                request, f"Movie '{movie.title}' uploaded successfully!"
-            )
+            messages.success(request, f"'{movie.title}' is now available on MoviesHub.{telegram_warning}")
             return redirect("admin_dashboard")
-
     else:
         form = TelegramMovieUploadForm()
 
     return render(request, "admin/upload_movie.html", {"form": form})
+
+
+def _format_media_size(size):
+    size = int(size or 0)
+    if size >= 1024 ** 3:
+        return f"{size / (1024 ** 3):.2f} GB"
+    return f"{size / (1024 ** 2):.1f} MB"
 
 
 @staff_member_required
@@ -253,7 +241,16 @@ def edit_movie(request, movie_id):
             request.POST, request.FILES, instance=movie
         )
         if form.is_valid():
-            saved = form.save()
+            saved = form.save(commit=False)
+            replacement_file = form.cleaned_data.get("content_file")
+            if "content_file" in form.changed_data:
+                if replacement_file:
+                    saved.file_size_bytes = replacement_file.size
+                    saved.file_size = _format_media_size(replacement_file.size)
+                else:
+                    saved.file_size_bytes = None
+                    saved.file_size = ""
+            saved.save()
             # Title/year may have changed → try to re-link it into the
             # correct multiverse. Safe to call any time.
             try:

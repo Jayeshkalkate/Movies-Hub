@@ -27,26 +27,37 @@
 
             {% for field in form %}
               <div class="mb-4">
-                <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
-                  {{ field.label }}
-                  {% if field.field.required %}<span class="text-danger">*</span>{% endif %}
-                </label>
-
-                <div class="input-group">
-                  {% if field.name == 'username' %}
-                    <span class="input-group-text bg-white"><i class="bi bi-person"></i></span>
-                  {% elif field.name == 'email' %}
-                    <span class="input-group-text bg-white"><i class="bi bi-envelope"></i></span>
-                  {% elif field.name == 'password1' or field.name == 'password2' %}
-                    <span class="input-group-text bg-white"><i class="bi bi-lock"></i></span>
+                {% if field.name == 'content_access_consent' %}
+                  <div class="border rounded-3 p-3 bg-light">
+                    <div class="form-check">
+                      {{ field }}
+                      <label for="{{ field.id_for_label }}" class="form-check-label fw-semibold">
+                        {{ field.label }} <span class="text-danger">*</span>
+                      </label>
+                    </div>
+                    {% if field.help_text %}
+                      <p class="form-text text-muted small mt-2 mb-0">{{ field.help_text }}</p>
+                    {% endif %}
+                  </div>
+                {% else %}
+                  <label for="{{ field.id_for_label }}" class="form-label fw-semibold">
+                    {{ field.label }}
+                    {% if field.field.required %}<span class="text-danger">*</span>{% endif %}
+                  </label>
+                  <div class="input-group">
+                    {% if field.name == 'username' %}
+                      <span class="input-group-text bg-white"><i class="bi bi-person"></i></span>
+                    {% elif field.name == 'email' %}
+                      <span class="input-group-text bg-white"><i class="bi bi-envelope"></i></span>
+                    {% elif field.name == 'password1' or field.name == 'password2' %}
+                      <span class="input-group-text bg-white"><i class="bi bi-lock"></i></span>
+                    {% endif %}
+                    {{ field }}
+                  </div>
+                  {% if field.help_text %}
+                    <div class="form-text text-muted small">{{ field.help_text|safe }}</div>
                   {% endif %}
-                  {{ field }}
-                </div>
-
-                {% if field.help_text %}
-                  <div class="form-text text-muted small">{{ field.help_text|safe }}</div>
                 {% endif %}
-
                 {% for error in field.errors %}
                   <div class="invalid-feedback d-block">{{ error }}</div>
                 {% endfor %}
@@ -82,6 +93,9 @@
           el.classList.add("form-control");
         }
       });
+    document.querySelectorAll('input[type="checkbox"]').forEach(function (el) {
+      el.classList.add("form-check-input");
+    });
   });
 </script>
 {% endblock %}

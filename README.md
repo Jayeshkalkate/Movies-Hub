@@ -237,3 +237,17 @@ python manage.py migrate --noinput
 ```
 
 The homepage Featured on MoviesHub section prefers titles explicitly marked as featured and automatically fills any remaining spaces from available catalogue titles, prioritizing views, rating, and recency. No extra cron job or API key is required.
+
+## MoviesHub-hosted playback and downloads
+
+MoviesHub can now store authorized media files directly in its configured Django media storage and deliver them through authenticated website routes. New user registrations include a required Content Access Terms checkbox. Existing accounts are prompted to accept the same terms before using playback or downloads; consent can be withdrawn from the consent page. Users do not need a Telegram account or Telegram channel membership to use these website media features.
+
+### Uploading media
+
+Use **Admin → Upload Content** to upload a media file directly to MoviesHub. Telegram mirroring is an optional checkbox and is disabled by default. To enable browser playback, prefer MP4 encoded with H.264 video and AAC audio, or WebM. MKV and AVI files may download but are not consistently supported by browsers. Existing Telegram-only files can be copied into MoviesHub storage with `python manage.py import_telegram_media --dry-run` followed by `python manage.py import_telegram_media`. This command uses the project's existing Telethon user session (`TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, and optionally `TELEGRAM_USER_SESSION`) to retrieve each source post and store its media in the configured storage. Small legacy Telegram files can still be proxied by the website when the Telegram bot is configured; large files should be imported or uploaded directly.
+
+### Production storage
+
+For production deployments, configure durable object storage (the project already supports S3-compatible storage) using `AWS_STORAGE_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_S3_REGION_NAME`. Without S3 or another persistent media volume, uploaded files may be lost when an ephemeral host restarts or redeploys. The application streams stored files through authenticated endpoints and supports HTTP byte ranges for video seeking.
+
+`TELEGRAM_BOT_TOKEN` is no longer required just to start MoviesHub or serve media hosted in MoviesHub storage. Keep it configured only for optional Telegram bot features such as ingestion, notifications, or mirroring.

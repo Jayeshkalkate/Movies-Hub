@@ -11,6 +11,11 @@ from datetime import timedelta
 # =====================================================
 
 class CustomUser(AbstractUser):
+    # Explicit opt-in for playback and downloads delivered by MoviesHub.
+    content_access_consent = models.BooleanField(default=False)
+    content_access_consent_at = models.DateTimeField(null=True, blank=True)
+    content_access_consent_version = models.CharField(max_length=32, blank=True, default="")
+
     def __str__(self):
         return self.username
 
@@ -453,8 +458,18 @@ class TelegramMovie(models.Model):
 
     channel = models.ForeignKey(
         TelegramChannel,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         related_name="movies",
+        null=True,
+        blank=True,
+        help_text="Optional Telegram source. MoviesHub-hosted files do not need a Telegram channel.",
+    )
+
+    content_file = models.FileField(
+        upload_to="licensed_content/%Y/%m/",
+        null=True,
+        blank=True,
+        help_text="A media file MoviesHub is authorized to host and deliver directly to users.",
     )
 
     telegram_message_id = models.BigIntegerField(
@@ -646,7 +661,8 @@ class TelegramMovie(models.Model):
         super().save(*args, **kwargs)
 
     # Telegram's cloud Bot API (getFile) only serves files up to 20 MB.
-    # Larger files are handed off to the original Telegram post instead.
+    # Larger legacy Telegram-only files must be re-uploaded to content_file
+    # before MoviesHub can stream them without a Telegram hand-off.
     WEBSITE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024
 
     @property
@@ -664,12 +680,17 @@ class TelegramMovie(models.Model):
         return bool(self.trailer_url)
 
     @property
-    def has_download(self) -> bool:
-        """True if any download path is available."""
+    def has_platform_media(self) -> bool:
+        """Whether the website can deliver this title without sending users to Telegram."""
         return bool(
-            self.telegram_message_link
-            or (self.can_download_from_website and self.telegram_file_id)
+            self.content_file
+            or (self.telegram_file_id and self.can_download_from_website)
         )
+
+    @property
+    def has_download(self) -> bool:
+        """Whether a website-hosted or small Telegram Bot API file is available."""
+        return self.has_platform_media
 
 
 # =====================================================
