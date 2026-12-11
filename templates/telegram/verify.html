@@ -82,7 +82,7 @@
               <div class="small">
                 After the bot replies <strong>"✅ Verified"</strong>,
                 come back here and continue.
-                <a href="{% url 'check_verification' %}"
+                <a href="{% url 'check_verification' %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
                    class="btn btn-sm btn-primary mt-2 w-100">
                   <i class="bi bi-arrow-right-circle"></i> I'm verified — continue
                 </a>

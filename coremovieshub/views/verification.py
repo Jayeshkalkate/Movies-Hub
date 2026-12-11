@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import timedelta
+from urllib.parse import urlencode
 
 import requests
 from asgiref.sync import async_to_sync
@@ -40,6 +41,7 @@ from django.http import (
 )
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from telegram import Bot, Update
@@ -90,6 +92,16 @@ def verification_expired(verification: MembershipVerification) -> bool:
     return (timezone.now() - verification.verified_at) > timedelta(days=7)
 
 
+def _safe_next_url(request):
+    """Return a same-host next URL only; never permit an open redirect."""
+    candidate = request.GET.get("next", "")
+    if candidate and url_has_allowed_host_and_scheme(
+        candidate, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return candidate
+    return ""
+
+
 @login_required
 def verify_telegram(request):
     """
@@ -103,9 +115,10 @@ def verify_telegram(request):
         user=request.user
     )
 
+    next_url = _safe_next_url(request)
     if verification.membership_status:
         messages.info(request, "You are already verified!")
-        return redirect("video_list")
+        return redirect(next_url or "video_list")
 
     # Only generate a fresh code when one doesn't exist yet
     if not verification.verification_code:
@@ -126,6 +139,7 @@ def verify_telegram(request):
             "telegram_deep_link": telegram_deep_link,
             "channel_url": getattr(settings, "TELEGRAM_CHANNEL_URL", ""),
             "is_verified": verification.membership_status,
+            "next_url": next_url,
         },
     )
 
@@ -188,21 +202,23 @@ def check_verification(request):
     verification, _ = MembershipVerification.objects.get_or_create(
         user=request.user
     )
+    next_url = _safe_next_url(request)
 
     # ─── AJAX branch must come FIRST ───
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse({
             "verified": verification.membership_status,
             "telegram_id": verification.telegram_id or None,
+            "next_url": next_url or None,
         })
 
     # ─── Regular browser visit ───
     if verification.membership_status:
         messages.success(request, "You are already verified! Enjoy the videos.")
-        return redirect("video_list")
+        return redirect(next_url or "video_list")
 
     messages.warning(
         request,
         "You are not verified yet. Please join the Telegram channel and verify.",
     )
-    return redirect("verify_telegram")
+    return redirect(f"/verify/?{urlencode({'next': next_url})}") if next_url else redirect("verify_telegram")

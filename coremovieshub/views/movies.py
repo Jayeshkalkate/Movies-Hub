@@ -169,13 +169,10 @@ def movie_detail(request, movie_id):
     # Downloads stay inside MoviesHub. Larger files require a configured
     # self-hosted Telegram Bot API server; we never silently redirect users
     # to a Telegram channel post.
-    download_available = bool(
-        movie.telegram_file_id
-        and (
-            movie.can_download_from_website
-            or settings.TELEGRAM_LOCAL_API_ENABLED
-        )
-    )
+    # Keep the Download action visible for verified members even when the
+    # source file is missing or exceeds the hosted Bot API limit. The endpoint
+    # reports the precise reason instead of silently hiding the action.
+    download_available = bool(movie.telegram_file_id)
 
     # Which cinematic universe(s) is this movie part of? Used to show
     # "Part of <Universe>" chips that link back to the multiverse page.
@@ -261,7 +258,8 @@ def website_download(request, movie_id):
     # Cloud Bot API downloads are limited to 20 MB. A self-hosted Bot API
     # server removes that limit (up to Telegram's documented local-server cap).
     if (
-        not movie.can_download_from_website
+        movie.file_size_bytes is not None
+        and not movie.can_download_from_website
         and not settings.TELEGRAM_LOCAL_API_ENABLED
     ):
         messages.warning(
@@ -402,11 +400,18 @@ def download_movie(request, movie_id):
 
     # Stream through MoviesHub. Large files require the configured local Bot API.
     if movie.telegram_file_id and (
-        movie.can_download_from_website or settings.TELEGRAM_LOCAL_API_ENABLED
+        movie.file_size_bytes is None
+        or movie.can_download_from_website
+        or settings.TELEGRAM_LOCAL_API_ENABLED
     ):
         return redirect("website_download", movie_id=movie.id)
 
-    if movie.telegram_file_id and not settings.TELEGRAM_LOCAL_API_ENABLED:
+    if (
+        movie.telegram_file_id
+        and movie.file_size_bytes is not None
+        and not movie.can_download_from_website
+        and not settings.TELEGRAM_LOCAL_API_ENABLED
+    ):
         messages.warning(
             request,
             "This file is larger than 20 MB. Website downloads require "
