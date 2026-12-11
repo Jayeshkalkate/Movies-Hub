@@ -39,7 +39,6 @@ urlpatterns = [
     path("register/",       views.register,     name="register"),
     path("profile/",        views.profile,      name="profile"),
     path("profile/edit/",   views.edit_profile, name="edit_profile"),
-    path("content-access/consent/", views.content_access_consent, name="content_access_consent"),
 
     # ============================================================
     # 3. MOVIE BROWSING
@@ -80,11 +79,15 @@ urlpatterns = [
          views.watch_movie,
          name="watch_trailer"),
 
-    # MoviesHub-hosted playback and downloads. Telegram is only a legacy fallback
-    # for small Bot API files; users are never sent to Telegram to consume media.
-    path("stream/<int:movie_id>/", views.stream_movie, name="stream_movie"),
-    path("download/<int:movie_id>/", views.download_movie, name="download_movie"),
-    path("website-download/<int:movie_id>/", views.website_download, name="website_download"),
+    # 'Download Movie' button target — pulls the Telegram-shared content.
+    path("download/<int:movie_id>/",
+         views.download_movie,
+         name="download_movie"),
+
+    # Inline stream from Telegram servers (≤ 20 MB), used by download_movie.
+    path("website-download/<int:movie_id>/",
+         views.website_download,
+         name="website_download"),
 
     # ============================================================
     # 5. WATCHLIST

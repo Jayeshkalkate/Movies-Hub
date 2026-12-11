@@ -52,7 +52,7 @@
       {% if movie.genres %}<div class="mh-movie-genres">{% for genre in movie.genres|split_csv %}<span>{{ genre }}</span>{% endfor %}</div>{% elif movie.category %}<div class="mh-movie-genres"><span>{{ movie.category.name }}</span></div>{% endif %}
       <p class="mh-movie-summary">{{ movie.overview|default:movie.description|striptags|truncatewords:58|default:"Explore this title in the MoviesHub library." }}</p>
       <div class="mh-movie-hero-actions">
-        {% if content_access_granted and has_platform_media %}<a href="#movie-player" class="btn btn-danger"><i class="fas fa-play"></i> Watch on MoviesHub</a><a href="{% url 'download_movie' movie.id %}" class="btn btn-outline-light"><i class="fas fa-download"></i> Download</a>{% elif user.is_authenticated and not content_access_granted %}<a href="{% url 'content_access_consent' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-danger"><i class="fas fa-unlock"></i> Enable playback & downloads</a>{% elif not user.is_authenticated %}<a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-danger"><i class="fas fa-user-lock"></i> Sign in to access</a>{% endif %}
+        {% if is_verified and download_available %}<a href="{% url 'download_movie' movie.id %}" class="btn btn-danger"><i class="fas fa-download"></i> Download content</a>{% elif user.is_authenticated %}<a href="{% url 'verify_telegram' %}" class="btn btn-danger"><i class="fab fa-telegram"></i> Verify Telegram to unlock</a>{% else %}<a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-danger"><i class="fas fa-user-lock"></i> Sign in to access</a>{% endif %}
         {% if trailer_url %}<a href="{{ trailer_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light"><i class="fas fa-play"></i> Watch trailer</a>{% endif %}
         {% if user.is_authenticated %}<a href="{% url 'add_to_watchlist' movie.id %}" class="btn btn-outline-light"><i class="far fa-bookmark"></i> Save to watchlist</a>{% endif %}
       </div>
@@ -63,27 +63,6 @@
 <main class="mh-movie-content">
   <div class="mh-movie-grid">
     <div class="mh-movie-main">
-      <section class="mh-movie-card" id="movie-player">
-        <header class="mh-movie-card__head"><h2><i class="fas fa-circle-play"></i> Watch on MoviesHub</h2></header>
-        <div class="mh-movie-card__body">
-          {% if not user.is_authenticated %}
-            <p class="mh-movie-empty mb-3">Sign in and accept the Content Access Terms to play or download available media here.</p>
-            <a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-primary">Sign in to continue</a>
-          {% elif not content_access_granted %}
-            <p class="mh-movie-empty mb-3">Playback and downloads are disabled until you review and accept the MoviesHub Content Access Terms. No Telegram account or channel membership is required.</p>
-            <a href="{% url 'content_access_consent' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-primary">Review terms and enable access</a>
-          {% elif has_platform_media %}
-            <video class="w-100 rounded-3 bg-dark" controls playsinline preload="none" {% if movie.poster %}poster="{{ movie.poster }}"{% endif %}>
-              <source src="{% url 'stream_movie' movie.id %}">
-              Your browser cannot play this media format. Use the download option instead.
-            </video>
-            <p class="small text-muted mt-2 mb-0">Playback is delivered by MoviesHub. Use MP4 (H.264/AAC) or WebM files for the best browser compatibility.</p>
-          {% else %}
-            <p class="mh-movie-empty">A direct media file has not been attached to MoviesHub for this title yet. The MoviesHub team must upload the authorized file before in-platform playback and downloads can be enabled.</p>
-          {% endif %}
-        </div>
-      </section>
-
       <section class="mh-movie-card">
         <header class="mh-movie-card__head"><h2><i class="fas fa-align-left"></i> About this title</h2></header>
         <div class="mh-movie-card__body">{% if movie.overview or movie.description %}<p class="mh-movie-overview">{{ movie.overview|default:movie.description|linebreaksbr }}</p>{% else %}<p class="mh-movie-empty">An overview has not been added yet. Know more about this title? You can send the team a content request.</p>{% endif %}</div>
@@ -138,11 +117,11 @@
         <div class="mh-movie-card__body">
           <div class="mh-movie-action-stack">
             {% if trailer_url %}<a href="{{ trailer_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success"><i class="fas fa-play-circle"></i> Watch trailer</a>{% else %}<button class="btn btn-outline-secondary" disabled><i class="fas fa-play-circle"></i> Trailer unavailable</button>{% endif %}
-            {% if content_access_granted and has_platform_media %}<a href="#movie-player" class="btn btn-primary"><i class="fas fa-play"></i> Watch on MoviesHub</a><a href="{% url 'download_movie' movie.id %}" class="btn btn-danger"><i class="fas fa-download"></i> Download from MoviesHub</a>{% elif user.is_authenticated and not content_access_granted %}<a href="{% url 'content_access_consent' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-outline-primary"><i class="fas fa-unlock"></i> Enable playback & downloads</a>{% elif not user.is_authenticated %}<a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-outline-primary"><i class="fas fa-sign-in-alt"></i> Sign in to continue</a>{% else %}<button class="btn btn-outline-secondary" type="button" disabled><i class="fas fa-circle-info"></i> Media not uploaded yet</button>{% endif %}
+            {% if is_verified and download_available %}<a href="{% url 'download_movie' movie.id %}" class="btn btn-danger"><i class="fas fa-download"></i> Download from MoviesHub</a>{% elif user.is_authenticated %}<a href="{% url 'verify_telegram' %}" class="btn btn-outline-primary"><i class="fab fa-telegram"></i> Verify Telegram access</a>{% else %}<a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-outline-primary"><i class="fas fa-sign-in-alt"></i> Sign in to continue</a>{% endif %}
             {% if user.is_authenticated %}<a href="{% url 'add_to_watchlist' movie.id %}" class="btn btn-outline-secondary"><i class="far fa-bookmark"></i> Add to watchlist</a>{% endif %}
             {% if user.is_staff %}<a href="{% url 'edit_movie' movie.id %}" class="btn btn-outline-secondary"><i class="fas fa-pen"></i> Edit title details</a>{% endif %}
           </div>
-          {% if not has_platform_media %}<p class="mh-movie-action-note">The team must attach this title's media file to MoviesHub storage before website playback and downloads are available.</p>{% elif not content_access_granted %}<p class="mh-movie-action-note">Review and accept the Content Access Terms once to enable playback and downloads. Telegram membership is not required.</p>{% endif %}
+          {% if not download_available %}<p class="mh-movie-action-note">A download link has not been attached to this title yet.</p>{% elif not is_verified %}<p class="mh-movie-action-note">Verify your Telegram membership to unlock the MoviesHub download option.</p>{% elif not movie.can_download_from_website %}<p class="mh-movie-action-note">Large files open the exact Telegram post for this title.</p>{% endif %}
         </div>
       </section>
 

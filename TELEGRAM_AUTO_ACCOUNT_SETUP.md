@@ -92,14 +92,3 @@ changing the channel-membership account-sync service.
 ### Existing password accounts
 
 Members who already have a password-based account should sign in and complete the existing Telegram verification/link flow before relying on automatic creation. Telegram does not provide an email address to match an unlinked account to a channel join, so a separate account may otherwise be created.
-
-## MoviesHub website media access (Telegram is optional)
-
-Website playback and downloads are now controlled by the user's MoviesHub
-Content Access Terms consent, not by Telegram channel membership. A user can
-register, accept the terms, browse the MoviesHub library, and play/download a
-MoviesHub-hosted media file without creating or joining a Telegram account.
-Telegram sign-in, channel membership checks, bot notifications, webhook
-ingestion, and optional upload mirroring remain separate legacy/integration
-features. Leaving a Telegram channel does not by itself disable playback of
-media that MoviesHub hosts directly.

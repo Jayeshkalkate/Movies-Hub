@@ -22,23 +22,7 @@ from .models import (
     ContentRequest,
 )
 
-class CustomUserAdmin(UserAdmin):
-    fieldsets = UserAdmin.fieldsets + (
-        ("MoviesHub media consent", {
-            "fields": (
-                "content_access_consent",
-                "content_access_consent_at",
-                "content_access_consent_version",
-            ),
-        }),
-    )
-    readonly_fields = UserAdmin.readonly_fields + (
-        "content_access_consent_at",
-        "content_access_consent_version",
-    )
-
-
-admin.site.register(CustomUser, CustomUserAdmin)
+admin.site.register(CustomUser, UserAdmin)
 
 
 @admin.register(Category)
@@ -266,13 +250,10 @@ class TelegramMovieAdmin(admin.ModelAdmin):
                 "tags", "genres", "status", "is_featured",
             )
         }),
-        ("MoviesHub hosted media", {
-            "fields": ("content_file", "file_size", "file_size_bytes"),
-        }),
-        ("Optional Telegram source", {
+        ("Telegram source", {
             "fields": (
                 "telegram_message_id", "telegram_message_link",
-                "telegram_file_id",
+                "telegram_file_id", "file_size", "file_size_bytes",
             )
         }),
         ("TMDB", {
@@ -284,20 +265,6 @@ class TelegramMovieAdmin(admin.ModelAdmin):
             "fields": ("views", "downloads", "created_at", "updated_at"),
         }),
     )
-
-    def save_model(self, request, obj, form, change):
-        if "content_file" in form.changed_data:
-            if obj.content_file:
-                size = obj.content_file.size
-                obj.file_size_bytes = size
-                if size >= 1024 ** 3:
-                    obj.file_size = f"{size / (1024 ** 3):.2f} GB"
-                else:
-                    obj.file_size = f"{size / (1024 ** 2):.1f} MB"
-            else:
-                obj.file_size_bytes = None
-                obj.file_size = ""
-        super().save_model(request, obj, form, change)
 
     def has_tmdb(self, obj):
         return bool(obj.tmdb_id)
@@ -322,11 +289,13 @@ class TelegramMovieAdmin(admin.ModelAdmin):
     @admin.display(boolean=True, description="Download")
     def has_download(self, obj):
         """
-        True when MoviesHub has a hosted file or a small legacy Telegram file
-        that can be proxied through the website.
+        True when either the Telegram post link exists, or the movie has
+        a bot file_id small enough to relay through the website.
         Mirrors the `download_available` flag used by movie_detail.html.
         """
-        return obj.has_platform_media
+        if obj.telegram_message_link:
+            return True
+        return bool(obj.telegram_file_id and obj.can_download_from_website)
 
 
 # =====================================================

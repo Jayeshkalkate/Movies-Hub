@@ -29,9 +29,6 @@ from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.conf import settings
-from django.utils import timezone
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import OperationalError
@@ -117,73 +114,13 @@ def register(request):
     return render(request, "accounts/register.html", {"form": form})
 
 
-def content_access_consent(request):
-    """Collect or withdraw the explicit consent required for media delivery."""
-    if not request.user.is_authenticated:
-        return redirect("login")
-
-    next_url = request.GET.get("next") or request.POST.get("next") or ""
-    safe_next = next_url if url_has_allowed_host_and_scheme(
-        next_url,
-        allowed_hosts={request.get_host()},
-        require_https=request.is_secure(),
-    ) else ""
-
-    if request.method == "POST":
-        action = request.POST.get("action", "accept")
-        if action == "withdraw":
-            request.user.content_access_consent = False
-            request.user.content_access_consent_at = None
-            request.user.content_access_consent_version = ""
-            request.user.save(update_fields=[
-                "content_access_consent",
-                "content_access_consent_at",
-                "content_access_consent_version",
-            ])
-            messages.success(request, "MoviesHub playback and download consent has been withdrawn.")
-            return redirect("profile")
-
-        if request.POST.get("accept_terms") == "on":
-            request.user.content_access_consent = True
-            request.user.content_access_consent_at = timezone.now()
-            request.user.content_access_consent_version = getattr(
-                settings, "CONTENT_ACCESS_CONSENT_VERSION", "1"
-            )
-            request.user.save(update_fields=[
-                "content_access_consent",
-                "content_access_consent_at",
-                "content_access_consent_version",
-            ])
-            messages.success(request, "MoviesHub playback and download access is enabled.")
-            return redirect(safe_next or "video_list")
-
-        messages.error(request, "Please tick the agreement checkbox to enable playback and downloads.")
-
-    current_version = getattr(settings, "CONTENT_ACCESS_CONSENT_VERSION", "1")
-    has_current_consent = bool(
-        request.user.content_access_consent
-        and request.user.content_access_consent_version == current_version
-    )
-    return render(
-        request,
-        "accounts/content_access_consent.html",
-        {
-            "next_url": safe_next,
-            "consent_version": current_version,
-            "has_consent": has_current_consent,
-        },
-    )
-
-
 @login_required
 def profile(request):
-    current_version = getattr(settings, "CONTENT_ACCESS_CONSENT_VERSION", "1")
-    has_media_consent = bool(
-        request.user.content_access_consent
-        and request.user.content_access_consent_version == current_version
+    verification, _ = MembershipVerification.objects.get_or_create(
+        user=request.user
     )
     return render(
         request,
         "accounts/profile.html",
-        {"has_media_consent": has_media_consent},
+        {"verification": verification, "is_verified": verification.membership_status},
     )

@@ -49,10 +49,6 @@
                 </tr>
                 {% endif %}
                 <tr>
-                  <th class="text-muted"><i class="bi bi-play-circle"></i> Media access:</th>
-                  <td>{% if has_media_consent %}<span class="text-success fw-semibold">Enabled</span>{% else %}<span class="text-muted">Not enabled</span>{% endif %} <a href="{% url 'content_access_consent' %}" class="small ms-2">Manage</a></td>
-                </tr>
-                <tr>
                   <th class="text-muted"><i class="bi bi-calendar-check"></i> Date joined:</th>
                   <td>{{ user.date_joined|date:"F d, Y" }}</td>
                 </tr>
@@ -99,6 +95,10 @@
         <span class="mx-2 text-muted">|</span>
         <a href="{% url 'my_watchlist' %}" class="text-decoration-none small">
           <i class="bi bi-bookmark-heart"></i> My Watchlist
+        </a>
+        <span class="mx-2 text-muted">|</span>
+        <a href="{% url 'verify_telegram' %}" class="text-decoration-none small">
+          <i class="bi bi-telegram"></i> Verify Telegram
         </a>
       </div>
     </div>

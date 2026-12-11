@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}Optional Telegram Features | MoviesHub{% endblock %}
+{% block title %}Verify Telegram Membership | MoviesHub{% endblock %}
 
 {% block content %}
 <div class="container mt-5">
@@ -9,8 +9,8 @@
       <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
         <div class="card-header bg-primary text-white text-center py-4">
           <i class="bi bi-telegram fs-1"></i>
-          <h3 class="mb-0 fw-bold mt-2">Connect Telegram (Optional)</h3>
-          <p class="mb-0 mt-1 opacity-75">For bot notifications and Telegram-integrated features only</p>
+          <h3 class="mb-0 fw-bold mt-2">Verify Your Telegram</h3>
+          <p class="mb-0 mt-1 opacity-75">Two quick steps to unlock everything</p>
         </div>
 
         <div class="card-body p-4">
@@ -19,15 +19,15 @@
           <div class="mb-4">
             <div class="d-flex align-items-center mb-2">
               <i class="bi bi-check-circle-fill text-success fs-5 me-3"></i>
-              <span>Receive optional Telegram notifications</span>
+              <span>Access every movie and series</span>
             </div>
             <div class="d-flex align-items-center mb-2">
               <i class="bi bi-check-circle-fill text-success fs-5 me-3"></i>
-              <span>Link your Telegram identity to your MoviesHub account</span>
+              <span>Get instant notifications for new releases</span>
             </div>
             <div class="d-flex align-items-center">
               <i class="bi bi-check-circle-fill text-success fs-5 me-3"></i>
-              <span>Use bot-integrated features when available</span>
+              <span>Direct download links via Telegram</span>
             </div>
           </div>
 
@@ -38,10 +38,10 @@
             <div class="d-flex align-items-center mb-2">
               <span class="badge bg-primary rounded-circle me-2"
                     style="width: 28px; height: 28px; line-height: 20px;">1</span>
-              <h6 class="mb-0 fw-bold">Join the optional Telegram channel</h6>
+              <h6 class="mb-0 fw-bold">Join our Telegram channel</h6>
             </div>
             <p class="text-muted small mb-3 ms-4">
-              This is only needed for Telegram channel features. It is not required to browse, play, or download media on MoviesHub.
+              This is required for membership verification.
             </p>
 
             {% if channel_url %}
@@ -66,7 +66,7 @@
               <h6 class="mb-0 fw-bold">Verify with our bot</h6>
             </div>
             <p class="text-muted small mb-3 ms-4">
-              Opens Telegram. Tap <strong>START</strong> in the bot chat to link the optional integration.
+              Opens Telegram. Tap <strong>START</strong> in the bot chat.
             </p>
             <a href="{{ telegram_deep_link }}"
                target="_blank" rel="noopener"
@@ -81,10 +81,10 @@
               <i class="bi bi-info-circle-fill text-primary me-2 mt-1"></i>
               <div class="small">
                 After the bot replies <strong>"✅ Verified"</strong>,
-                come back here to confirm the optional Telegram link. Website playback and downloads work without this step.
+                come back here and continue.
                 <a href="{% url 'check_verification' %}"
                    class="btn btn-sm btn-primary mt-2 w-100">
-                  <i class="bi bi-arrow-right-circle"></i> Confirm Telegram link
+                  <i class="bi bi-arrow-right-circle"></i> I'm verified — continue
                 </a>
               </div>
             </div>

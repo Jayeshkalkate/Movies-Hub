@@ -20,9 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
-import mimetypes
 import os
-import re
 from datetime import timedelta
 
 import requests
@@ -37,14 +35,11 @@ from django.core.paginator import Paginator
 from django.db import DatabaseError, OperationalError
 from django.db.models import F, Q, Prefetch, Avg, Count
 from django.http import (
-    HttpResponse,
     HttpResponseRedirect,
     JsonResponse,
     StreamingHttpResponse,
 )
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.http import content_disposition_header
-from django.views.decorators.http import require_GET
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
@@ -75,7 +70,7 @@ from ..services.gemini_search import (
     rank_titles_with_gemini,
 )
 from ..services.recommendations import get_recommendations
-from ..decorators import content_access_required
+from ..services.telegram_accounts import can_access_telegram_content
 from ..services.personalized_recommendations import get_personalized_recommendations
 from ..services.where_to_watch import get_watch_options
 from ..services.telegram_upload import upload_video_to_channel
@@ -135,7 +130,9 @@ def movie_detail(request, movie_id):
         id=movie_id,
     )
 
+    verification = None
     if request.user.is_authenticated:
+        verification, _ = MembershipVerification.objects.get_or_create(user=request.user)
         record_user_activity(
             request.user, "movie_viewed", f"Viewed movie: {movie.title}",
             metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
@@ -169,14 +166,15 @@ def movie_detail(request, movie_id):
     # Trailer — movie's own field wins, TMDB is fallback.
     trailer_url = _resolve_trailer_url(movie)
 
-    # Only show platform playback/download when MoviesHub has a direct media
-    # file or a small legacy Telegram Bot API file that can be proxied here.
-    download_available = movie.has_platform_media
-    required_consent_version = getattr(settings, "CONTENT_ACCESS_CONSENT_VERSION", "1")
-    content_access_granted = bool(
-        request.user.is_authenticated
-        and getattr(request.user, "content_access_consent", False)
-        and getattr(request.user, "content_access_consent_version", "") == required_consent_version
+    # Downloads stay inside MoviesHub. Larger files require a configured
+    # self-hosted Telegram Bot API server; we never silently redirect users
+    # to a Telegram channel post.
+    download_available = bool(
+        movie.telegram_file_id
+        and (
+            movie.can_download_from_website
+            or settings.TELEGRAM_LOCAL_API_ENABLED
+        )
     )
 
     # Which cinematic universe(s) is this movie part of? Used to show
@@ -195,9 +193,7 @@ def movie_detail(request, movie_id):
         "movies/movie_detail.html",
         {
             "movie": movie,
-            "is_verified": content_access_granted,  # Legacy template context alias.
-            "content_access_granted": content_access_granted,
-            "has_platform_media": download_available,
+            "is_verified": bool(verification and verification.membership_status),
             "recommendations": recommendations,
             "watch_options": watch_options,
             "rating_average": rating_summary["average"],
@@ -238,238 +234,119 @@ def my_watchlist(request):
     )
 
 
-def _safe_content_filename(movie, original_name=""):
-    """Create a browser-safe filename while retaining the media extension."""
-    extension = os.path.splitext(original_name or "")[1]
-    safe_title = "".join(
-        char if char.isalnum() or char in " ._-" else "_"
-        for char in (movie.title or "movie")
-    ).strip(" .") or "movie"
-    return f"{safe_title}{extension[:12]}"
+@login_required
+def website_download(request, movie_id):
+    """
+    Stream an authorized Telegram file through MoviesHub.
 
+    The hosted Telegram Bot API supports downloads up to 20 MB. Larger
+    files are supported when TELEGRAM_LOCAL_API_ENABLED points to a
+    self-hosted Telegram Bot API server. This endpoint never redirects
+    users to a Telegram channel post.
+    """
+    if not can_access_telegram_content(request.user):
+        messages.warning(request, "Your MoviesHub access is paused because you are no longer in the official Telegram channel. Rejoin to restore access.")
+        return redirect("home")
 
-def _media_response_headers(response, filename, content_type, file_size, as_attachment):
-    response["Content-Type"] = content_type
-    response["Content-Disposition"] = content_disposition_header(
-        as_attachment=as_attachment,
-        filename=filename,
-    )
-    response["Accept-Ranges"] = "bytes"
-    response["X-Content-Type-Options"] = "nosniff"
-    response["Cache-Control"] = "private, no-store, max-age=0"
-    response["Pragma"] = "no-cache"
-    response["X-Accel-Buffering"] = "no"
-    if file_size is not None:
-        response["Content-Length"] = str(file_size)
-    return response
+    movie = get_object_or_404(TelegramMovie, id=movie_id)
 
+    # A post URL is not a downloadable file. Require a Telegram file_id.
+    if not movie.telegram_file_id:
+        messages.error(
+            request,
+            "This title has no downloadable Telegram file attached yet.",
+        )
+        return redirect("movie_detail", movie_id=movie.id)
 
-def _stored_media_response(request, movie, *, as_attachment=False):
-    """Stream a FileField with HTTP byte-range support for HTML5 video seeking."""
-    media = movie.content_file
-    original_name = getattr(media, "name", "") or ""
-    filename = _safe_content_filename(movie, original_name)
-    content_type = mimetypes.guess_type(original_name)[0] or "application/octet-stream"
-
-    try:
-        # Ask the configured storage for the actual object size so stale
-        # Telegram metadata cannot truncate an uploaded MoviesHub file.
-        file_size = media.size
-        if file_size is None:
-            file_size = movie.file_size_bytes or 0
-        file_handle = media.open("rb")
-    except Exception as exc:  # storage-specific errors must not expose internals
-        logger.exception("Could not open hosted media for movie %s (%s)", movie.pk, type(exc).__name__)
-        return None
-
-    range_header = request.headers.get("Range", "").strip()
-    start = 0
-    end = max(file_size - 1, 0)
-    status_code = 200
-
-    if range_header:
-        match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header)
-        if not match or file_size <= 0:
-            file_handle.close()
-            response = HttpResponse(status=416)
-            response["Content-Range"] = f"bytes */{file_size}"
-            response["Accept-Ranges"] = "bytes"
-            return response
-
-        range_start, range_end = match.groups()
-        if range_start:
-            start = int(range_start)
-            end = int(range_end) if range_end else file_size - 1
-        else:
-            suffix_length = int(range_end or 0)
-            if suffix_length <= 0:
-                file_handle.close()
-                response = HttpResponse(status=416)
-                response["Content-Range"] = f"bytes */{file_size}"
-                response["Accept-Ranges"] = "bytes"
-                return response
-            start = max(file_size - suffix_length, 0)
-            end = file_size - 1
-
-        if start >= file_size or end < start:
-            file_handle.close()
-            response = HttpResponse(status=416)
-            response["Content-Range"] = f"bytes */{file_size}"
-            response["Accept-Ranges"] = "bytes"
-            return response
-
-        end = min(end, file_size - 1)
-        status_code = 206
+    # Cloud Bot API downloads are limited to 20 MB. A self-hosted Bot API
+    # server removes that limit (up to Telegram's documented local-server cap).
+    if (
+        not movie.can_download_from_website
+        and not settings.TELEGRAM_LOCAL_API_ENABLED
+    ):
+        messages.warning(
+            request,
+            "This file exceeds Telegram's hosted Bot API download limit. "
+            "MoviesHub needs its authorized local Bot API server configured "
+            "before this file can be downloaded here.",
+        )
+        return redirect("movie_detail", movie_id=movie.id)
 
     try:
-        file_handle.seek(start)
-    except Exception as exc:
-        file_handle.close()
-        logger.warning("Storage backend does not support seeking movie %s (%s)", movie.pk, type(exc).__name__)
-        return None
-
-    remaining = end - start + 1
-
-    def file_iterator():
-        nonlocal remaining
-        try:
-            while remaining > 0:
-                chunk = file_handle.read(min(1024 * 1024, remaining))
-                if not chunk:
-                    break
-                remaining -= len(chunk)
-                yield chunk
-        finally:
-            file_handle.close()
-
-    response = StreamingHttpResponse(
-        file_iterator(),
-        status=status_code,
-        content_type=content_type,
-    )
-    response["Content-Length"] = str(end - start + 1)
-    if status_code == 206:
-        response["Content-Range"] = f"bytes {start}-{end}/{file_size}"
-    return _media_response_headers(
-        response, filename, content_type, end - start + 1, as_attachment
-    )
-
-
-def _telegram_media_response(movie, *, as_attachment=False):
-    """Legacy fallback for small Telegram Bot API files; never redirects users to Telegram."""
-    token = str(getattr(settings, "TELEGRAM_BOT_TOKEN", "") or "").strip()
-    if not token or not movie.telegram_file_id or not movie.can_download_from_website:
-        return None
-
-    try:
+        # Plain HTTPS call instead of async_to_sync(Bot.get_file): avoids
+        # "Event loop is closed" errors when Gunicorn threads are reused.
+        token = settings.TELEGRAM_BOT_TOKEN
         meta = requests.get(
-            f"https://api.telegram.org/bot{token}/getFile",
+            f"{settings.TELEGRAM_API_BASE_URL}/bot{token}/getFile",
             params={"file_id": movie.telegram_file_id},
             timeout=15,
         )
-        meta.raise_for_status()
         meta_json = meta.json() if meta.content else {}
         file_path = (meta_json.get("result") or {}).get("file_path")
         if not meta_json.get("ok") or not file_path:
-            logger.warning("Telegram file unavailable for movie %s: %s", movie.pk, meta_json.get("description", "no file_path"))
-            return None
+            # Typically "file is too big" (Bot API limit is 20 MB) or a stale file_id.
+            logger.warning(
+                "Telegram getFile unavailable for movie %s: %s",
+                movie.id, meta_json.get("description", "no file_path"),
+            )
+            messages.error(request, "The Telegram file is currently unavailable for website download.")
+            return redirect("movie_detail", movie_id=movie.id)
 
         upstream = requests.get(
-            f"https://api.telegram.org/file/bot{token}/{file_path}",
+            f"{settings.TELEGRAM_API_BASE_URL}/file/bot{token}/{file_path}",
             stream=True,
-            timeout=(10, 60),
+            timeout=30,
         )
         upstream.raise_for_status()
-    except requests.exceptions.RequestException as exc:
-        logger.warning("Legacy Telegram media fetch failed for movie %s (%s): %s", movie.pk, type(exc).__name__, sanitize_external_error(exc, limit=300))
-        return None
 
-    filename = _safe_content_filename(movie, file_path)
-    content_type = mimetypes.guess_type(file_path)[0] or upstream.headers.get("Content-Type", "application/octet-stream")
+        # Safe filename — strip anything the browser would choke on
+        safe_title = "".join(
+            c if c.isalnum() or c in " ._-" else "_" for c in movie.title
+        ).strip() or "movie"
+        extension = os.path.splitext(file_path)[1] or ".mp4"
 
-    def upstream_iterator():
+        def _stream():
+            try:
+                yield from upstream.iter_content(chunk_size=64 * 1024)
+            finally:
+                upstream.close()
+
+        response = StreamingHttpResponse(
+            _stream(),
+            content_type="application/octet-stream",
+        )
+        if upstream.headers.get("Content-Length"):
+            response["Content-Length"] = upstream.headers["Content-Length"]
+        response["Content-Disposition"] = f'attachment; filename="{safe_title}{extension}"'
+        response["X-Accel-Buffering"] = "no"  # nginx-friendly
+
+        # Count the download (best-effort; never break the download itself)
         try:
-            for chunk in upstream.iter_content(chunk_size=256 * 1024):
-                if chunk:
-                    yield chunk
-        finally:
-            upstream.close()
+            TelegramMovie.objects.filter(id=movie.id).update(
+                downloads=F("downloads") + 1
+            )
+        except DatabaseError:
+            logger.warning("Could not increment download counter for movie %s", movie.id)
 
-    response = StreamingHttpResponse(upstream_iterator(), content_type=content_type)
-    content_length = upstream.headers.get("Content-Length")
-    if content_length:
-        response["Content-Length"] = content_length
-    return _media_response_headers(
-        response,
-        filename,
-        content_type,
-        content_length,
-        as_attachment,
-    )
+        return response
 
-
-def _movie_media_response(request, movie, *, as_attachment=False):
-    if movie.content_file:
-        response = _stored_media_response(request, movie, as_attachment=as_attachment)
-        if response is not None:
-            return response
-
-    # Legacy Telegram integration can still serve small files directly through
-    # MoviesHub. Larger Telegram-only files must be uploaded to media storage.
-    return _telegram_media_response(movie, as_attachment=as_attachment)
-
-
-@login_required
-@content_access_required
-@require_GET
-def stream_movie(request, movie_id):
-    """Play a licensed MoviesHub media asset in the browser."""
-    movie = get_object_or_404(TelegramMovie, pk=movie_id)
-    response = _movie_media_response(request, movie, as_attachment=False)
-    if response is None:
-        messages.error(
-            request,
-            "This title does not have a MoviesHub-hosted media file yet. The team must attach the authorized video file in the admin panel.",
-        )
-        return redirect("movie_detail", movie_id=movie.pk)
-    return response
-
-
-@login_required
-@content_access_required
-@require_GET
-def download_movie(request, movie_id):
-    """Download a media asset through MoviesHub without a Telegram hand-off."""
-    movie = get_object_or_404(TelegramMovie, pk=movie_id)
-    response = _movie_media_response(request, movie, as_attachment=True)
-    if response is None:
-        messages.error(
-            request,
-            "This title does not have a MoviesHub-hosted media file yet. The team must attach the authorized video file in the admin panel.",
-        )
-        return redirect("movie_detail", movie_id=movie.pk)
-
-    record_user_activity(
-        request.user,
-        "movie_download",
-        f"Downloaded from MoviesHub: {movie.title}",
-        metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
-    )
-    try:
-        TelegramMovie.objects.filter(pk=movie.pk).update(downloads=F("downloads") + 1)
-    except DatabaseError:
-        logger.warning("Could not increment download counter for movie %s", movie.pk)
-    return response
-
-
-def website_download(request, movie_id):
-    """Compatibility alias for the former website-download URL."""
-    return download_movie(request, movie_id)
+    except requests.exceptions.RequestException as exc:
+        logger.warning("Telegram download request failed (%s): %s", type(exc).__name__, sanitize_external_error(exc, limit=500))
+        messages.error(request, "Download failed. Please try again later.")
+        return redirect("movie_detail", movie_id=movie.id)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Website download failed (%s): %s", type(exc).__name__, sanitize_external_error(exc, limit=500))
+        messages.error(request, "Download failed. Please try again later.")
+        return redirect("movie_detail", movie_id=movie.id)
 
 
 @login_required
 def video_list(request):
     """Public movie library (paginated, filterable)."""
+    if not can_access_telegram_content(request.user):
+        messages.warning(request, "Your MoviesHub access is paused because you are no longer in the official Telegram channel. Rejoin to restore access.")
+        return redirect("home")
+
     movies = (
         TelegramMovie.objects
         .select_related("category", "channel")
@@ -502,6 +379,45 @@ def video_list(request):
             "current_category": category_id,
         },
     )
+
+
+@login_required
+def download_movie(request, movie_id):
+    """
+    'Download Movie' button handler.
+
+    Starts a server-side Telegram file retrieval and streams the file
+    through MoviesHub. It never redirects to a Telegram channel post.
+    Large files require the configured self-hosted Bot API server.
+    """
+    if not can_access_telegram_content(request.user):
+        messages.warning(request, "Your MoviesHub access is paused because you are no longer in the official Telegram channel. Rejoin to restore access.")
+        return redirect("home")
+
+    movie = get_object_or_404(TelegramMovie, id=movie_id)
+    record_user_activity(
+        request.user, "movie_download", f"Requested download: {movie.title}",
+        metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
+    )
+
+    # Stream through MoviesHub. Large files require the configured local Bot API.
+    if movie.telegram_file_id and (
+        movie.can_download_from_website or settings.TELEGRAM_LOCAL_API_ENABLED
+    ):
+        return redirect("website_download", movie_id=movie.id)
+
+    if movie.telegram_file_id and not settings.TELEGRAM_LOCAL_API_ENABLED:
+        messages.warning(
+            request,
+            "This file is larger than 20 MB. Website downloads require "
+            "MoviesHub's authorized local Telegram Bot API server.",
+        )
+    else:
+        messages.error(
+            request,
+            "A downloadable file is not attached to this title yet.",
+        )
+    return redirect("movie_detail", movie_id=movie.id)
 
 
 @login_required

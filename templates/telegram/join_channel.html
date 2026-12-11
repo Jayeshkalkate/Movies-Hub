@@ -1,19 +1,79 @@
 {% extends "base.html" %}
 
-{% block title %}MoviesHub website playback | MoviesHub{% endblock %}
+{% block title %}Join Channel for {{ movie.title }} | MoviesHub{% endblock %}
 
 {% block content %}
-<div class="container py-5">
+<div class="container mt-5">
   <div class="row justify-content-center">
-    <div class="col-lg-7">
-      <div class="card border-0 shadow-sm rounded-4">
-        <div class="card-body p-4 p-md-5 text-center">
-          <i class="bi bi-play-circle text-primary" style="font-size:3rem"></i>
-          <h1 class="h3 fw-bold mt-3">Watch on MoviesHub</h1>
-          <p class="text-muted">You do not need to join a Telegram channel to watch or download content hosted by MoviesHub.</p>
-          <h2 class="h5">{{ movie.title }}</h2>
-          <p class="small text-muted">Open the title page to use the MoviesHub player. You may be asked to accept the Content Access Terms once.</p>
-          <a class="btn btn-primary" href="{% url 'movie_detail' movie.id %}">Open title on MoviesHub</a>
+    <div class="col-md-8 col-lg-6">
+      <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+
+        <div class="card-header bg-primary text-white text-center py-4">
+          <i class="bi bi-telegram fs-1"></i>
+          <h3 class="mb-0 fw-bold mt-2">Join to Unlock</h3>
+          <p class="mb-0 mt-1 opacity-75 text-truncate px-3">
+            {{ movie.title }}
+          </p>
+        </div>
+
+        <div class="card-body p-4">
+
+          <!-- Movie mini-card -->
+          <div class="d-flex align-items-center mb-4 p-3 bg-light rounded-3">
+            {% if movie.poster %}
+              <img src="{{ movie.poster }}"
+                   alt="{{ movie.title }}"
+                   class="rounded"
+                   width="60" height="80"
+                   style="object-fit: cover;"
+                   loading="lazy"
+                   onerror="this.onerror=null; this.style.display='none';">
+            {% endif %}
+            <div class="ms-3 flex-grow-1">
+              <h6 class="mb-1 fw-semibold">{{ movie.title }}</h6>
+              <small class="text-muted">
+                {% if movie.year %}{{ movie.year }}{% endif %}
+                {% if movie.quality %} · {{ movie.quality }}{% endif %}
+              </small>
+            </div>
+          </div>
+
+          <!-- Instructions -->
+          <div class="text-center">
+            <p class="mb-3">
+              To watch <strong>{{ movie.title }}</strong>, join the Telegram
+              channel where it's hosted.
+            </p>
+
+            <!-- Primary CTA — opens the movie post / channel -->
+            <a href="{{ movie.telegram_message_link }}"
+               target="_blank" rel="noopener"
+               class="btn btn-success btn-lg w-100 mb-3">
+              <i class="bi bi-telegram"></i> Open in Telegram
+            </a>
+
+            <div class="alert alert-light border rounded-4 p-3 mb-4 text-start small">
+              <i class="bi bi-info-circle-fill text-primary me-2"></i>
+              In Telegram, tap the <strong>Join</strong> button at the top of the
+              channel preview. Then come back here and confirm.
+            </div>
+
+            <!-- Confirm -->
+            <form method="post">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-primary w-100">
+                <i class="bi bi-check2-circle"></i> I've Joined — Verify Now
+              </button>
+            </form>
+          </div>
+
+        </div>
+
+        <div class="card-footer bg-white text-center py-3">
+          <small class="text-muted">
+            Need help?
+            <a href="{% url 'contact' %}" class="text-decoration-none">Contact support</a>
+          </small>
         </div>
       </div>
     </div>

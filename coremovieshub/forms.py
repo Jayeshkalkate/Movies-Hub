@@ -1,7 +1,5 @@
 from django.contrib.auth.forms import UserCreationForm, UserChangeForm
 from django import forms
-from django.conf import settings
-from django.utils import timezone
 
 from .models import (
     CustomUser,
@@ -12,35 +10,9 @@ from .models import (
 
 
 class CustomUserCreationForm(UserCreationForm):
-    content_access_consent = forms.BooleanField(
-        required=True,
-        label="I agree to the MoviesHub Content Access Terms",
-        help_text=(
-            "I understand that MoviesHub playback and downloads are provided only "
-            "for media the platform is authorized to host or distribute. I will not "
-            "copy, record, redistribute, or share content unless I have permission. "
-            "I understand that MoviesHub may record access and download activity for "
-            "security and licensing compliance. I can access supported media on the "
-            "MoviesHub website without joining or opening Telegram."
-        ),
-        error_messages={"required": "You must read and accept the Content Access Terms to enable playback and downloads."},
-    )
-
     class Meta:
         model = CustomUser
         fields = ("username", "email", "password1", "password2")
-
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        user.content_access_consent = bool(self.cleaned_data.get("content_access_consent"))
-        if user.content_access_consent:
-            user.content_access_consent_at = timezone.now()
-            user.content_access_consent_version = getattr(
-                settings, "CONTENT_ACCESS_CONSENT_VERSION", "1"
-            )
-        if commit:
-            user.save()
-        return user
 
 
 class CustomUserChangeForm(UserChangeForm):
@@ -76,19 +48,9 @@ class CategoryForm(forms.ModelForm):
 
 class TelegramMovieUploadForm(forms.ModelForm):
     movie_file = forms.FileField(
-        label="Video File for MoviesHub",
+        label="Video File",
         required=True,
-        help_text=(
-            "Upload MP4, MKV, AVI, MOV or WEBM (max 2GB). The file is stored in "
-            "MoviesHub media storage. MP4 (H.264/AAC) or WebM is recommended for "
-            "in-browser playback."
-        ),
-    )
-    publish_to_telegram = forms.BooleanField(
-        required=False,
-        initial=False,
-        label="Also publish a copy to Telegram (optional)",
-        help_text="Leave unchecked to keep this upload on MoviesHub only.",
+        help_text="Upload MP4, MKV, AVI, MOV or WEBM video file (max 2GB).",
     )
 
     class Meta:
@@ -253,11 +215,9 @@ class TelegramMovieEditForm(forms.ModelForm):
             "tags",
             "is_featured",
             "status",
-            "content_file",
         ]
 
         widgets = {
-            "content_file": forms.ClearableFileInput(attrs={"class": "form-control"}),
             "title": forms.TextInput(
                 attrs={"class": "form-control"}
             ),
@@ -324,22 +284,6 @@ class TelegramMovieEditForm(forms.ModelForm):
                 "IMDb rating must be between 0 and 10."
             )
         return rating
-
-    def clean_content_file(self):
-        """Validate replacement media files added from the edit form."""
-        media = self.cleaned_data.get("content_file")
-        if not media:
-            return media
-
-        allowed_extensions = (".mp4", ".mkv", ".avi", ".mov", ".webm")
-        filename = (getattr(media, "name", "") or "").lower()
-        if not filename.endswith(allowed_extensions):
-            raise forms.ValidationError(
-                "Only MP4, MKV, AVI, MOV and WEBM media files are allowed."
-            )
-        if getattr(media, "size", 0) > 2 * 1024 * 1024 * 1024:
-            raise forms.ValidationError("Media file exceeds the 2GB upload limit.")
-        return media
 
     def clean_trailer_url(self):
         """Allow blank, but if present, must be a valid http(s) URL."""

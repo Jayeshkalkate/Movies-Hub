@@ -297,13 +297,21 @@ else:
 # ============================================================
 # TELEGRAM BOT
 # ============================================================
-# Telegram is optional for MoviesHub-hosted playback and downloads. Configure
-# this token only when optional bot ingestion, notifications or channel mirroring
-# are enabled. A missing token must not prevent the website from starting.
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-CONTENT_ACCESS_CONSENT_VERSION = os.getenv("CONTENT_ACCESS_CONSENT_VERSION", "2026-12-11")
-if not TELEGRAM_BOT_TOKEN:
-    logger.info("Telegram bot is not configured; MoviesHub-hosted media remains available.")
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+
+# Telegram Bot API endpoint. The hosted Telegram Bot API has a 20 MB
+# download limit. For larger authorized files, point this at a self-hosted
+# local Bot API server and explicitly enable it.
+TELEGRAM_API_BASE_URL = os.getenv(
+    "TELEGRAM_API_BASE_URL", "https://api.telegram.org"
+).rstrip("/")
+TELEGRAM_LOCAL_API_ENABLED = (
+    os.getenv("TELEGRAM_LOCAL_API_ENABLED", "false").strip().lower() == "true"
+)
+if TELEGRAM_LOCAL_API_ENABLED and not TELEGRAM_API_BASE_URL:
+    raise ValueError("TELEGRAM_API_BASE_URL is required when local Bot API is enabled.")
+if not DEBUG and not TELEGRAM_BOT_TOKEN:
+    raise ValueError("TELEGRAM_BOT_TOKEN environment variable is required.")
 
 # --- Main channel ID (int) ---
 _main_channel_raw = os.getenv("MAIN_CHANNEL_ID", "").strip()
@@ -356,9 +364,9 @@ TELEGRAM_INLINE_WORKER = os.getenv("TELEGRAM_INLINE_WORKER", "true").strip().low
 # Public invite URL of the main channel (used by verify.html)
 TELEGRAM_CHANNEL_URL = os.getenv("TELEGRAM_CHANNEL_URL", "")
 
-TELEGRAM_SECRET = os.getenv("TELEGRAM_SECRET", "").strip()
-if not DEBUG and TELEGRAM_BOT_TOKEN and not TELEGRAM_SECRET:
-    raise ValueError("TELEGRAM_SECRET is required when Telegram bot webhooks are enabled.")
+TELEGRAM_SECRET = os.getenv("TELEGRAM_SECRET", "")
+if not DEBUG and not TELEGRAM_SECRET:
+    raise ValueError("TELEGRAM_SECRET environment variable is required.")
 
 CSRF_TRUSTED_ORIGINS = [
     "https://movies-hub-6dhp.onrender.com",

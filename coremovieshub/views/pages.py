@@ -180,7 +180,7 @@ def home(request):
     featured_movies: list = []
     categories: list = []
     featured_universes: list = []
-    has_media_consent = False
+    is_verified = False
 
     try:
         latest_movies = list(
@@ -197,11 +197,10 @@ def home(request):
         )
 
         if request.user.is_authenticated:
-            current_version = getattr(settings, "CONTENT_ACCESS_CONSENT_VERSION", "1")
-            has_media_consent = bool(
-                request.user.content_access_consent
-                and request.user.content_access_consent_version == current_version
+            verification, _ = MembershipVerification.objects.get_or_create(
+                user=request.user
             )
+            is_verified = verification.membership_status
 
     except DatabaseError as exc:
         logger.exception("Home page DB error: %s", exc)
@@ -217,6 +216,6 @@ def home(request):
             "featured_supporting": featured_movies[1:4],
             "categories": categories,
             "featured_universes": featured_universes,
-            "has_media_consent": has_media_consent,
+            "is_verified": is_verified,
         },
     )
