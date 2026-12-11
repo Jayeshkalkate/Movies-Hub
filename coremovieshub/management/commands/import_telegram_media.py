@@ -19,6 +19,7 @@ Required environment variables:
 from __future__ import annotations
 
 import asyncio
+import inspect
 import os
 import tempfile
 from pathlib import Path
@@ -30,8 +31,21 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 from telethon import TelegramClient
 from telethon.sessions import StringSession
+from telethon.errors import PhoneNumberInvalidError
 
 from coremovieshub.models import TelegramMovie
+
+
+def _run_if_awaitable(loop, result):
+    """Resolve Telethon calls in both async and telethon.sync modes.
+
+    Telethon's sync compatibility layer may run a call immediately and return
+    its result (sometimes None). Without that layer, async methods return an
+    awaitable. Only pass actual awaitables to run_until_complete().
+    """
+    if inspect.isawaitable(result):
+        return loop.run_until_complete(result)
+    return result
 
 
 def _format_size(size: int) -> str:
@@ -94,18 +108,37 @@ class Command(BaseCommand):
         asyncio.set_event_loop(loop)
         client = TelegramClient(session, int(api_id), api_hash)
         try:
-            loop.run_until_complete(client.start())
-            me = loop.run_until_complete(client.get_me())
+            # Telethon prompts for a phone number when no saved session exists.
+            # Enter it in international format, e.g. +91XXXXXXXXXX.
+            # Some projects import telethon.sync elsewhere, which wraps these
+            # methods and executes them automatically when the loop is stopped.
+            _run_if_awaitable(loop, client.start())
+            me = _run_if_awaitable(loop, client.get_me())
             if not me or getattr(me, "bot", False):
                 raise CommandError("A Telegram user session is required; bot accounts cannot read channel history.")
             loop.run_until_complete(self._run(client, options))
+        except PhoneNumberInvalidError as exc:
+            raise CommandError(
+                "Telegram rejected the phone number. Enter the full number in international format "
+                "(for India: +91 followed by the 10-digit mobile number), with no spaces. "
+                "Also confirm that this number has an active Telegram account."
+            ) from exc
         except KeyboardInterrupt:
             self.stdout.write(self.style.WARNING("Import interrupted."))
         finally:
-            if client.is_connected():
-                loop.run_until_complete(client.disconnect())
-            loop.close()
-            asyncio.set_event_loop(None)
+            try:
+                # disconnect() may be synchronous (telethon.sync) or return an
+                # awaitable (async Telethon). Resolve it safely in either mode.
+                if client.is_connected():
+                    _run_if_awaitable(loop, client.disconnect())
+            except Exception as cleanup_error:  # noqa: BLE001
+                self.stderr.write(self.style.WARNING(
+                    f"Telegram disconnect cleanup warning: {type(cleanup_error).__name__}: {cleanup_error}"
+                ))
+            finally:
+                if not loop.is_closed():
+                    loop.close()
+                asyncio.set_event_loop(None)
 
     async def _run(self, client, options):
         movies = await _pending_movies(options.get("movie_id"), options.get("limit"))
