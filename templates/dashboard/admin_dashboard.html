@@ -71,8 +71,8 @@
           <div class="rounded-circle bg-warning bg-opacity-10 d-inline-flex p-3 mb-3">
             <i class="bi bi-person-check fs-1 text-warning"></i>
           </div>
-          <h5 class="card-title text-muted">Verified Users</h5>
-          <h2 class="display-5 fw-bold mb-0">{{ verified_users|intcomma }}</h2>
+          <h5 class="card-title text-muted">Active MoviesHub Accounts</h5>
+          <h2 class="display-5 fw-bold mb-0">{{ active_accounts|intcomma }}</h2>
         </div>
       </div>
     </div>
@@ -83,7 +83,7 @@
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <div>
           <h5 class="mb-1"><i class="bi bi-people-fill me-2"></i>MoviesHub Members</h5>
-          <div class="text-muted small">{{ known_telegram_members|intcomma }} Telegram-linked accounts are known to MoviesHub.</div>
+          <div class="text-muted small">Manage website accounts, access and activity.</div>
         </div>
         <a href="{% url 'user_management' %}" class="btn btn-outline-primary"><i class="bi bi-sliders me-1"></i>Open User Management</a>
       </div>
@@ -92,11 +92,6 @@
           <span class="mh-identity-label">Platform owner</span>
           <div class="mh-identity-value"><span class="mh-role-pill mh-role-owner">OWNER</span>{% if owner_user %}{{ owner_user.get_full_name|default:owner_user.username }} (@{{ owner_user.username }}){% else %}Not configured{% endif %}</div>
           <span class="mh-identity-note">Only this account is the MoviesHub owner.</span>
-        </div>
-        <div class="mh-identity-item">
-          <span class="mh-identity-label">Telegram channel administrator</span>
-          <div class="mh-identity-value"><span class="mh-role-pill mh-role-bot">ADMIN BOT</span>{% if telegram_bot_username %}@{{ telegram_bot_username }}{% else %}Bot username not configured{% endif %}</div>
-          <span class="mh-identity-note">The bot is separate from subscriber accounts and is not shown in the user directory.</span>
         </div>
       </div>
     </div>
@@ -251,7 +246,7 @@
           <i class="bi bi-people fs-1 me-3 text-warning"></i>
           <div>
             <h6 class="mb-1">User Management</h6>
-            <small class="text-muted">View users and verification status</small>
+            <small class="text-muted">Manage MoviesHub accounts and access</small>
             <div>
               <a href="{% url 'user_management' %}" class="btn btn-sm btn-warning mt-2">
                 Manage Members <i class="bi bi-arrow-right"></i>

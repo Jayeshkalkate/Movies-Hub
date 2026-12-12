@@ -152,6 +152,9 @@ if DATABASE_URL:
     }
     DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
     DATABASES["default"]["OPTIONS"] = {"sslmode": "require"}
+    # Hosted Postgres providers may use transaction pooling. Disable Django's
+    # named server-side cursors to avoid InvalidCursorName during long jobs.
+    DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
 else:
     DATABASES = {
         "default": {

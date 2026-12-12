@@ -9,7 +9,6 @@ from .models import (
     CustomUser,
     Category,
     Video,
-    MembershipVerification,
     TelegramChannel,
     TelegramMovie,
     TMDBMovie,
@@ -66,34 +65,6 @@ class VideoAdmin(admin.ModelAdmin):
 
     ordering = (
         "-created_at",
-    )
-
-
-@admin.register(MembershipVerification)
-class MembershipVerificationAdmin(admin.ModelAdmin):
-    list_display = (
-        "user",
-        "telegram_id",
-        "membership_status",
-        "admin_paused",
-        "account_created_from_telegram",
-        "verified_at",
-    )
-
-    list_filter = (
-        "membership_status",
-        "admin_paused",
-        "account_created_from_telegram",
-    )
-
-    search_fields = (
-        "user__username",
-        "telegram_id",
-        "telegram_username",
-    )
-
-    ordering = (
-        "-verified_at",
     )
 
 

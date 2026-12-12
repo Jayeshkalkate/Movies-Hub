@@ -1,4 +1,3 @@
-from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -41,10 +40,7 @@ class UserManagementTests(TestCase):
     def test_staff_can_view_directory_and_detail(self):
         response = self.client.get(reverse("user_management"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "member_one")
         self.assertContains(response, "OWNER")
-        self.assertContains(response, "ADMIN BOT")
-        self.assertContains(response, "@jaymovieshubbot")
 
         response = self.client.get(
             reverse("user_management_detail", args=[self.membership.pk])
@@ -70,34 +66,6 @@ class UserManagementTests(TestCase):
         self.membership.refresh_from_db()
         self.assertTrue(self.member.is_active)
         self.assertFalse(self.membership.admin_paused)
-
-    @patch("coremovieshub.views.user_management._fetch_channel_member")
-    def test_staff_can_sync_existing_channel_member(self, fetch_member):
-        fetch_member.return_value = (
-            {"id": 20002, "first_name": "Asha", "username": "asha", "is_bot": False},
-            "member",
-            None,
-        )
-        response = self.client.post(
-            reverse("add_existing_telegram_member"), {"telegram_id": "20002"}
-        )
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(MembershipVerification.objects.filter(telegram_id="20002").exists())
-
-
-    @patch("coremovieshub.views.user_management._kick_from_channel", return_value=True)
-    def test_staff_can_remove_member_from_telegram_channel(self, kick):
-        response = self.client.post(
-            reverse("user_management_action", args=[self.membership.pk]),
-            {"action": "remove_channel"},
-        )
-        self.assertEqual(response.status_code, 302)
-        kick.assert_called_once_with("10001")
-        self.membership.refresh_from_db()
-        self.assertFalse(self.membership.membership_status)
-        self.assertTrue(UserActivityEvent.objects.filter(
-            user=self.member, event_type=UserActivityEvent.EventType.CHANNEL_REMOVED
-        ).exists())
 
     def test_delete_removes_account_but_preserves_audit_snapshot(self):
         url = reverse("user_management_action", args=[self.membership.pk])

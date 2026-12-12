@@ -150,7 +150,7 @@ AUDIO_LAYOUT_PATTERN = re.compile(
 BARE_SURROUND_PATTERN = re.compile(r"(?<![\w.])[57][. ]1(?![\w.])")
 
 # Season/Episode patterns – expanded to support more formats
-SEASON_PATTERN = re.compile(r"(?i)(?:season|s)[\s\-_]*(\d{1,2})")
+SEASON_PATTERN = re.compile(r"(?i)(?:\bseason\s*[\-_]*(\d{1,2})\b|(?<![A-Za-z0-9])s[\s\-_]*(\d{1,2})\b)")
 EPISODE_PATTERN = re.compile(r"(?i)(?:episode|ep|e)[\s\-_]*(\d{1,2})")
 SEASON_EP_COMPACT = re.compile(r"(?i)s(\d{1,2})e(\d{1,2})")
 SEASON_EP_WORDS = re.compile(r"(?i)season\s*(\d{1,2})\s+episode\s*(\d{1,2})")
@@ -318,7 +318,7 @@ def extract_season_episode(text: str) -> Tuple[Optional[int], Optional[int]]:
     episode = None
     s_match = SEASON_PATTERN.search(text)
     if s_match:
-        season = int(s_match.group(1))
+        season = int(s_match.group(1) or s_match.group(2))
     e_match = EPISODE_PATTERN.search(text)
     if e_match:
         episode = int(e_match.group(1))

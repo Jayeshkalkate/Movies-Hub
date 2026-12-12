@@ -23,9 +23,8 @@ SceneSeek: https://sceneseek-web.onrender.com/
 
 ## Main features
 
-- User registration, login, profile management and Telegram verification.
-- Automatic MoviesHub account creation for new members of the main Telegram
-  channel, plus a signed **Continue with Telegram** website login flow.
+- MoviesHub website registration, username/password login and profile management.
+- Telegram is used only for authorized content ingestion and bot operations; visitors do not need Telegram verification or Telegram sign-in.
 - Existing movie watchlists, plus new 1–10 community ratings.
 - User-specific recommendations based on genres, categories, content types,
   language preferences, watchlists and highly rated titles.
@@ -70,28 +69,9 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-## Automatic Telegram account creation
+## MoviesHub account access
 
-New members who join the configured `MAIN_CHANNEL_ID` channel are automatically
-created as MoviesHub users when Telegram delivers the `chat_member` event. They
-can then open the website and use **Continue with Telegram** as an optional
-sign-in method, or use a normal MoviesHub account. Channel membership is tracked
-for account linking and administration, but it is not required to browse the
-website or download files. Download access requires an active MoviesHub account;
-staff-paused accounts remain blocked. Existing subscribers can send `/start` to
-the bot once to sync their account. The bot must be an administrator in the
-channel, and the Telegram Login Widget domain must be registered with `@BotFather`
-using `/setdomain` when Telegram sign-in is enabled.
-
-See [TELEGRAM_AUTO_ACCOUNT_SETUP.md](TELEGRAM_AUTO_ACCOUNT_SETUP.md) for the
-one-time Telegram setup, deployment steps, data fields and existing-member
-limitations. Telegram does not disclose members' phone numbers or email
-addresses through these flows.
-
-See [TELEGRAM_WEBSITE_DOWNLOADS.md](TELEGRAM_WEBSITE_DOWNLOADS.md) for the
-Local Bot API private-service deployment, one-time bot migration, large-file
-download architecture, persistent-disk requirements and Telegram's per-file
-source upload limits.
+Visitors register and sign in with their MoviesHub website account. Telegram channel membership checks, Telegram Login Widget sign-in, verification links, and join-gates have been removed. The Telegram bot remains for administrator-authorized content ingestion and discovery features only.
 
 ## Telegram weekly digest
 
@@ -212,22 +192,11 @@ revoke it in the provider console and create a replacement.
 
 ## Staff user management
 
-The staff dashboard now includes **Dashboard → Manage Users** (`/dashboard/users/`). It lists MoviesHub accounts and Telegram-linked profiles, with search and status filters. Staff can open a user's detail page to inspect the profile and activity timeline, pause or resume platform access, add an internal staff note, remove a member from the configured Telegram channel, or delete the MoviesHub account. These actions are separate: deleting a MoviesHub account does not unsubscribe the person from Telegram, and pausing a platform account does not remove them from the channel.
-
-Run the database migration after deploying:
-
-```bash
-python manage.py migrate --noinput
-```
-
-The Telegram bot must be an administrator in the configured channel with permission to manage members. New joins are recorded from `chat_member` updates. Existing channel subscribers who joined before account tracking was enabled can open the MoviesHub bot and send `/start` once; the bot checks their current channel membership and syncs their account. Staff can also use the **Add / sync an existing channel member** field when they already know a Telegram numeric user ID. Telegram's Bot API does not offer a full historic subscriber roster, so the dashboard only counts accounts MoviesHub has learned about—it must not be treated as an authoritative live Telegram subscriber count.
-
-Activity tracking starts after this version is deployed. The timeline records account creation, sign-ins/sign-outs, membership changes, movie detail views, trailer plays, download requests, watchlist changes, ratings, searches (without saving the search phrase), and staff actions. The old aggregate movie view/download counters cannot be retroactively attributed to individual users.
-
+The staff dashboard includes **Dashboard → Manage Users** (`/dashboard/users/`). It lists MoviesHub website accounts and their activity. Staff can inspect account details, pause or resume MoviesHub access, add an internal note, or delete a website account. Telegram channel membership is not checked or managed from this screen.
 
 ## Owner and Telegram bot role display
 
-The admin/member dashboard displays one configured website account as the **Platform Owner** and the configured Telegram bot separately as **Admin Bot**. Other people remain ordinary subscribers/members; the bot is excluded from the MoviesHub user directory. On Render, set `MOVIESHUB_OWNER_USERNAME` to the owner's Django username if it differs from the default `Jayesh_Kalkate`. `TELEGRAM_BOT_USERNAME` controls the separate bot label.
+The admin/member dashboard displays one configured website account as the **Platform Owner** and the configured Telegram bot separately as **Admin Bot**. Other people remain ordinary MoviesHub website accounts; the bot is not a website user. On Render, set `MOVIESHUB_OWNER_USERNAME` to the owner's Django username if it differs from the default `Jayesh_Kalkate`. `TELEGRAM_BOT_USERNAME` controls the separate bot label.
 
 The admin and user tables use theme-aware colors and horizontal scrolling on narrow screens. The movie detail view now uses a single poster, a consistent two-column layout on desktop, and stacked responsive sections on mobile.
 

@@ -73,7 +73,6 @@ def telegram_webhook(request):
     known_update_kinds = (
         "message", "edited_message", "channel_post", "edited_channel_post",
         "callback_query", "inline_query", "chosen_inline_result",
-        "my_chat_member", "chat_member", "chat_join_request",
     )
     kind = next((key for key in known_update_kinds if key in data), "other")
     try:
@@ -105,86 +104,3 @@ def telegram_webhook(request):
         logger.warning("Could not start inline Telegram worker (%s)", type(exc).__name__)
     return JsonResponse({"status": "queued" if created else "duplicate"}, status=200)
 
-
-@require_POST
-def telegram_login(request):
-    """Authenticate a browser session using a signed Telegram Login Widget payload.
-
-    The widget proves Telegram identity; getChatMember checks that the user is
-    currently in the configured channel before the website session is created.
-    """
-    from asgiref.sync import async_to_sync
-    from django.contrib.auth import login
-    from django.urls import reverse
-
-    from ..services.telegram_accounts import (
-        sync_channel_membership,
-        validate_telegram_login_payload,
-    )
-    from ..telegram_utils import check_telegram_membership
-
-    content_length = request.META.get("CONTENT_LENGTH", "")
-    if content_length:
-        try:
-            declared_length = int(content_length)
-            if declared_length < 0:
-                return JsonResponse({"ok": False, "error": "Invalid request."}, status=400)
-            if declared_length > 16 * 1024:
-                return JsonResponse({"ok": False, "error": "Login data is too large."}, status=413)
-        except (TypeError, ValueError):
-            return JsonResponse({"ok": False, "error": "Invalid request."}, status=400)
-
-    body = request.body
-    if len(body) > 16 * 1024:
-        return JsonResponse({"ok": False, "error": "Login data is too large."}, status=413)
-
-    try:
-        payload = json.loads(body.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
-        return JsonResponse({"ok": False, "error": "Invalid Telegram login data."}, status=400)
-
-    if not validate_telegram_login_payload(payload):
-        return JsonResponse(
-            {"ok": False, "error": "Telegram could not verify this login. Please try again."},
-            status=401,
-        )
-
-    telegram_id = str(payload.get("id", ""))
-    channel_id = getattr(settings, "MAIN_CHANNEL_ID", None)
-    if channel_id is None or not getattr(settings, "TELEGRAM_BOT_TOKEN", ""):
-        return JsonResponse(
-            {"ok": False, "error": "Telegram sign-in is not configured on this site."},
-            status=503,
-        )
-
-    try:
-        is_member = async_to_sync(check_telegram_membership)(int(telegram_id), channel_id)
-    except Exception as exc:  # noqa: BLE001 - authentication fails closed
-        logger.warning("Telegram login membership check failed (%s)", type(exc).__name__)
-        is_member = False
-
-    if not is_member:
-        return JsonResponse(
-            {"ok": False, "error": "Join the official MoviesHub Telegram channel before signing in."},
-            status=403,
-        )
-
-    profile = {
-        "id": telegram_id,
-        "first_name": payload.get("first_name", ""),
-        "last_name": payload.get("last_name", ""),
-        "username": payload.get("username", ""),
-        "language_code": payload.get("language_code", ""),
-    }
-    verification = sync_channel_membership(
-        chat_id=channel_id,
-        telegram_user=profile,
-        status="member",
-        record_join_event=False,
-    )
-    if not verification:
-        return JsonResponse({"ok": False, "error": "Could not create your MoviesHub account."}, status=500)
-
-    login(request, verification.user, backend="django.contrib.auth.backends.ModelBackend")
-    logger.info("Telegram login completed for MoviesHub account_id=%s", verification.user_id)
-    return JsonResponse({"ok": True, "redirect": reverse("video_list")})

@@ -9,7 +9,7 @@ Sections:
     4. Movie browsing (detail, category, search, list)
     5. Watchlist
     6. Account / profile
-    7. Verification flow
+    7. Account access
     8. Admin (staff-only) views
     9. Static pages (home / about / contact)
    10. Utilities
@@ -55,7 +55,6 @@ from ..services.user_activity import record_user_activity
 from ..models import (
     Category,
     CinematicUniverse,
-    MembershipVerification,
     MovieRating,
     TelegramDigestSubscription,
     TelegramChannel,
@@ -73,10 +72,6 @@ from ..services.personalized_recommendations import get_personalized_recommendat
 from ..services.where_to_watch import get_watch_options
 from ..services.telegram_upload import upload_video_to_channel
 from ..services.universe_linker import auto_link_movie
-from ..telegram_utils import (
-    check_telegram_membership,
-    generate_verification_code,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +111,4 @@ def register(request):
 
 @login_required
 def profile(request):
-    verification, _ = MembershipVerification.objects.get_or_create(
-        user=request.user
-    )
-    return render(
-        request,
-        "accounts/profile.html",
-        {"verification": verification, "is_verified": verification.membership_status},
-    )
+    return render(request, "accounts/profile.html")

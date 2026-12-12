@@ -15,3 +15,6 @@ The visitor-facing download flow no longer requires Telegram channel membership.
 `TELEGRAM_LOCAL_API_ENABLED` remains `false` in `render.yaml` intentionally. Do not enable it until the private Local Bot API service, persistent disk, API ID/hash, shared gateway secret, and one-time hosted-bot logout migration are completed. Follow `TELEGRAM_WEBSITE_DOWNLOADS.md` before changing that setting.
 
 This project does not set an arbitrary MoviesHub file-size cap in Local Bot API mode. Actual downloads still depend on Telegram source-file availability, ordered part IDs for split files, available persistent storage, network capacity, and deployment limits.
+
+
+Telegram membership is not part of download authorization. Visitors use an active MoviesHub website account, and the Download button opens the configured Telegram post.

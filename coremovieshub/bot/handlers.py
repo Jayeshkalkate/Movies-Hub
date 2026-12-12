@@ -3,8 +3,7 @@
 Telegram bot handlers for MoviesHub.
 
 Handles:
-- /start with deep‑link verification
-- Membership verification (async)
+- /start welcome message
 - Movie upload conversation (admin only)
 - /search command
 - Automatic channel post processing with full metadata enrichment
@@ -24,16 +23,13 @@ from telegram.ext import ContextTypes, ConversationHandler
 # Import project models and utilities
 # ---------------------------------------------------------------------
 from coremovieshub.models import (
-    MembershipVerification,
     Category,
     TelegramChannel,
     TelegramMovie,
     TelegramDigestSubscription,
     TelegramWebhookUpdate,
 )
-from coremovieshub.telegram_utils import check_telegram_membership
 from coremovieshub.services.universe_linker import auto_link_movie
-from coremovieshub.services.telegram_accounts import sync_channel_membership
 from coremovieshub.utils.log_sanitizer import sanitize_external_error
 
 # Import the metadata manager (assumed to be at metadata.manager)
@@ -116,8 +112,6 @@ async def telegram_queue_error_handler(update: object, context: ContextTypes.DEF
         ).update
     )(last_error=message)
 
-# ------------------- Constants -------------------
-REQUIRED_CHANNELS = [settings.MAIN_CHANNEL_ID] if settings.MAIN_CHANNEL_ID else []
 ADMIN_IDS = {
     int(x) for x in getattr(settings, "TELEGRAM_ADMIN_IDS", [])
     if str(x).strip()
@@ -224,19 +218,6 @@ def save_movie_record(**kwargs) -> TelegramMovie:
 
 
 @sync_to_async
-def get_or_create_verification(telegram_id: int):
-    return MembershipVerification.objects.get_or_create(
-        telegram_id=str(telegram_id),
-        defaults={"membership_status": False},
-    )
-
-
-@sync_to_async
-def get_verification_by_code(code: str) -> Optional[MembershipVerification]:
-    return MembershipVerification.objects.filter(verification_code=code).first()
-
-
-@sync_to_async
 def get_movies_by_title(query: str) -> List[TelegramMovie]:
     return list(
         TelegramMovie.objects.filter(title__icontains=query)
@@ -339,188 +320,22 @@ def fallback_metadata(caption: str, filename: str, media) -> Optional[dict]:
     }
 
 
-# ------------------- Membership Verification -------------------
-
-async def verify_membership(telegram_id: int, verification_code: str = None) -> str:
-    try:
-        if verification_code:
-            logger.info("Verifying Telegram link code for user %s", telegram_id)
-            verification = await get_verification_by_code(verification_code)
-            if not verification:
-                logger.warning("Verification link code was not found for user %s", telegram_id)
-                return "invalid_code"
-
-            # Update telegram_id
-            verification.telegram_id = str(telegram_id)
-            await sync_to_async(verification.save)()
-
-            # Check membership for all required channels
-            all_joined = True
-            for ch in REQUIRED_CHANNELS:
-                joined = await check_telegram_membership(telegram_id, ch)
-                if not joined:
-                    logger.info("User %s not a member of channel %s", telegram_id, ch)
-                    all_joined = False
-                    break
-
-            if all_joined:
-                verification.membership_status = True
-                verification.verified_at = timezone.now()
-                await sync_to_async(verification.save)()
-                logger.info("User %s verified successfully", telegram_id)
-                return "verified"
-            else:
-                return "not_member"
-
-        # Path without code (e.g., re‑check)
-        # ... (existing logic)
-    except Exception as exc:
-        logger.warning("Membership verification failed for user %s (%s)", telegram_id, type(exc).__name__)
-        return "error"
-
-
 # ------------------- /start Command -------------------
 
-async def handle_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Create/update a MoviesHub account when someone joins the main channel."""
-    change = update.chat_member
-    if not change or not getattr(change, "chat", None):
-        return
-
-    if settings.MAIN_CHANNEL_ID is None or str(change.chat.id) != str(settings.MAIN_CHANNEL_ID):
-        return
-
-    member = change.new_chat_member
-    telegram_user = getattr(member, "user", None)
-    if not telegram_user or getattr(telegram_user, "is_bot", False):
-        return
-
-    profile = {
-        "id": telegram_user.id,
-        "first_name": getattr(telegram_user, "first_name", ""),
-        "last_name": getattr(telegram_user, "last_name", ""),
-        "username": getattr(telegram_user, "username", ""),
-        "language_code": getattr(telegram_user, "language_code", ""),
-    }
-    status = getattr(member, "status", "left")
-    is_member = getattr(member, "is_member", None)
-
-    try:
-        verification = await sync_to_async(sync_channel_membership, thread_sensitive=True)(
-            chat_id=change.chat.id,
-            telegram_user=profile,
-            status=status,
-            is_member=is_member,
-        )
-        if verification:
-            logger.info(
-                "Synced Telegram channel membership for account_id=%s active=%s created_from_telegram=%s",
-                verification.user_id,
-                verification.membership_status,
-                verification.account_created_from_telegram,
-            )
-    except Exception as exc:  # noqa: BLE001 - queue retries failed updates
-        logger.error("Telegram member sync failed (%s)", type(exc).__name__)
-        raise
-
-
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /start command with optional deep‑link verification."""
-    user = update.effective_user
-    if not user:
+    """Show the bot's operational welcome message; no user verification occurs."""
+    if not update.message:
         return
-
-    telegram_id = user.id
-    raw_code = context.args[0].strip() if context.args else None
-    verification_code = None
-
-    # Existing channel subscribers can tap /start once to let MoviesHub
-    # identify and sync their account. Telegram does not expose a full roster
-    # of historic channel members to bots, so this is the opt-in backfill path.
-    if settings.MAIN_CHANNEL_ID is not None:
-        try:
-            currently_in_channel = await check_telegram_membership(
-                telegram_id, settings.MAIN_CHANNEL_ID
-            )
-            if currently_in_channel:
-                profile = {
-                    "id": telegram_id,
-                    "first_name": getattr(user, "first_name", ""),
-                    "last_name": getattr(user, "last_name", ""),
-                    "username": getattr(user, "username", ""),
-                    "language_code": getattr(user, "language_code", ""),
-                }
-                await sync_to_async(sync_channel_membership, thread_sensitive=True)(
-                    chat_id=settings.MAIN_CHANNEL_ID,
-                    telegram_user=profile,
-                    status="member",
-                    record_join_event=False,
-                )
-        except Exception as exc:  # noqa: BLE001 - bot must still show its welcome message
-            logger.warning("/start member sync failed (%s)", type(exc).__name__)
-
-    if raw_code and raw_code.startswith("verify_"):
-        verification_code = raw_code.replace("verify_", "", 1).strip()
-        logger.info("Telegram verification link received for user %s", telegram_id)
-
-    # No parameter → welcome message
-    if not raw_code:
-        keyboard = [[InlineKeyboardButton("🌐 Open Website", url=settings.BASE_URL)]]
-        await update.message.reply_text(
-            "🎬 Welcome to MoviesHub!\n\n"
-            "Join our official channel and MoviesHub will automatically create your website account.\n"
-            "Already subscribed? Tap /start here once and MoviesHub will check your channel membership and sync your account.\n"
-            "Then open the website and choose ‘Login with Telegram’ to access your account.\n\n"
-            "We only use the Telegram profile details Telegram shares with the bot (your Telegram ID, display name, public username and language code when available).\n\n"
-            "Subscribe to the weekly discovery digest with /digest_subscribe.\n"
-            "Stop it any time with /digest_unsubscribe.",
-            reply_markup=InlineKeyboardMarkup(keyboard),
-        )
-        return
-
-    # Invalid code format
-    if verification_code is None:
-        await update.message.reply_text(
-            "⚠️ Invalid verification link.\n\n"
-            "Please return to MoviesHub and generate a new verification link."
-        )
-        return
-
-    # Perform verification
-    result = await verify_membership(telegram_id, verification_code)
-    logger.info("Verification result for %s: %s", telegram_id, result)
-
-    # Renamed to avoid conflict with Django's messages module
-    verification_messages = {
-        "verified": (
-            "✅ Account verified successfully!\n\n"
-            "You can now return to MoviesHub and continue.",
-            InlineKeyboardMarkup(
-                [[InlineKeyboardButton("🎬 Open MoviesHub", url=settings.BASE_URL)]]
-            ),
-        ),
-        "not_member": (
-            "❌ Verification failed.\n\n"
-            "Please join the required Telegram channel and try again.",
-            None,
-        ),
-        "invalid_code": (
-            "⚠️ Invalid or expired verification link.\n\n"
-            "Please generate a new one.",
-            None,
-        ),
-        "verification_not_found": (
-            "⚠️ Verification record not found.",
-            None,
-        ),
-        "error": (
-            "⚠️ Verification could not be completed.\n\n"
-            "Please try again later.",
-            None,
-        ),
-    }
-    text, reply_markup = verification_messages.get(result, ("⚠️ Unexpected error.", None))
-    await update.message.reply_text(text, reply_markup=reply_markup)
+    keyboard = [[InlineKeyboardButton("🌐 Open MoviesHub", url=settings.BASE_URL)]]
+    await update.message.reply_text(
+        "🎬 Welcome to MoviesHub!\n\n"
+        "Browse titles and manage your MoviesHub account on the website.\n\n"
+        "This bot is used for authorized content ingestion and discovery updates; "
+        "joining a Telegram channel or verifying Telegram is not required to use MoviesHub.\n\n"
+        "Subscribe to the weekly discovery digest with /digest_subscribe.\n"
+        "Stop it any time with /digest_unsubscribe.",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+    )
 
 
 # ------------------- Movie Upload Conversation -------------------

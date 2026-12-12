@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="container py-4 mh-admin-page mh-user-detail">
-  <div class="mb-4"><a href="{% url 'user_management' %}" class="text-decoration-none small">← All users</a><h2 class="mt-2 mb-1">Manage user</h2><p class="text-muted mb-0">Account details, membership status, activity and administrative controls.</p></div>
+  <div class="mb-4"><a href="{% url 'user_management' %}" class="text-decoration-none small">← All users</a><h2 class="mt-2 mb-1">Manage user</h2><p class="text-muted mb-0">MoviesHub account details, activity and administrative controls.</p></div>
 
   <div class="row g-4">
     <div class="col-lg-4">
@@ -14,13 +14,11 @@
           <div class="d-flex align-items-center gap-3 mb-3">
             <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width:58px;height:58px;font-size:1.5rem"><i class="bi bi-person"></i></div>
             <div class="min-w-0"><h4 class="mb-0">{{ managed_user.get_full_name|default:managed_user.username }}</h4><div class="text-muted">@{{ managed_user.username }}</div>
-              {% if is_platform_owner %}<span class="mh-role-pill mh-role-owner mt-2">OWNER</span>{% elif membership.telegram_id %}<span class="mh-role-pill mh-role-member mt-2">SUBSCRIBER</span>{% endif %}
+              {% if is_platform_owner %}<span class="mh-role-pill mh-role-owner mt-2">OWNER</span>{% endif %}
             </div>
           </div>
           {% if membership.admin_paused or not managed_user.is_active %}<span class="badge text-bg-warning">Platform access paused</span>
-          {% elif membership.membership_status %}<span class="badge text-bg-success">Channel member · platform active</span>
-          {% elif membership.telegram_id %}<span class="badge text-bg-secondary">Not currently in channel</span>
-          {% else %}<span class="badge text-bg-light">Website account</span>{% endif %}
+          {% else %}<span class="badge text-bg-success">Active MoviesHub account</span>{% endif %}
           {% if membership.admin_paused %}
           <div class="alert alert-warning py-2 mt-3 mb-0 small">Paused{% if membership.admin_paused_at %} on {{ membership.admin_paused_at|date:"d M Y, H:i" }}{% endif %}{% if membership.admin_paused_by %} by {{ membership.admin_paused_by.username }}{% endif %}</div>
           {% endif %}
@@ -29,12 +27,8 @@
             <dt class="col-5 text-muted">Email</dt><dd class="col-7">{{ managed_user.email|default:"Not provided" }}</dd>
             <dt class="col-5 text-muted">First name</dt><dd class="col-7">{{ managed_user.first_name|default:"—" }}</dd>
             <dt class="col-5 text-muted">Last name</dt><dd class="col-7">{{ managed_user.last_name|default:"—" }}</dd>
-            <dt class="col-5 text-muted">Telegram ID</dt><dd class="col-7">{{ membership.telegram_id|default:"Not linked" }}</dd>
-            <dt class="col-5 text-muted">Telegram username</dt><dd class="col-7">{% if membership.telegram_username %}@{{ membership.telegram_username }}{% else %}—{% endif %}</dd>
-            <dt class="col-5 text-muted">Language</dt><dd class="col-7">{{ membership.telegram_language_code|default:"—" }}</dd>
             <dt class="col-5 text-muted">Account record</dt><dd class="col-7">{{ membership.created_at|date:"d M Y, H:i" }}</dd>
             <dt class="col-5 text-muted">Last login</dt><dd class="col-7">{{ managed_user.last_login|date:"d M Y, H:i"|default:"Never" }}</dd>
-            <dt class="col-5 text-muted">Account source</dt><dd class="col-7">{% if membership.account_created_from_telegram %}Telegram membership{% else %}Website / linked account{% endif %}</dd>
           </dl>
         </div>
       </div>
@@ -50,13 +44,10 @@
           {% else %}
           <form method="post" action="{% url 'user_management_action' membership.pk %}" class="mb-2">{% csrf_token %}<input type="hidden" name="action" value="pause"><button class="btn btn-warning w-100" type="submit"><i class="bi bi-pause-circle me-1"></i>Pause platform access</button></form>
           {% endif %}
-          <div class="form-text mb-3">Pause blocks the MoviesHub account but does not remove the person from Telegram.</div>
-          {% if membership.telegram_id %}
-          <form method="post" action="{% url 'user_management_action' membership.pk %}" class="mb-2" onsubmit="return confirm('Remove this person from the official Telegram channel? They can rejoin later unless separately banned.');">{% csrf_token %}<input type="hidden" name="action" value="remove_channel"><button class="btn btn-outline-danger w-100" type="submit"><i class="bi bi-telegram me-1"></i>Remove from Telegram channel</button></form>
-          {% endif %}
+          <div class="form-text mb-3">Pause blocks access to the MoviesHub website account.</div>
           <hr>
-          <form method="post" action="{% url 'user_management_action' membership.pk %}" onsubmit="return confirm('Permanently delete this MoviesHub account and linked website data? This does not unsubscribe the person from Telegram.');">{% csrf_token %}<input type="hidden" name="action" value="delete"><button class="btn btn-danger w-100" type="submit"><i class="bi bi-trash me-1"></i>Delete MoviesHub account</button></form>
-          <div class="form-text mt-2">Delete removes the platform account and linked data. The Telegram channel membership is not changed.</div>
+          <form method="post" action="{% url 'user_management_action' membership.pk %}" onsubmit="return confirm('Permanently delete this MoviesHub account and linked website data?');">{% csrf_token %}<input type="hidden" name="action" value="delete"><button class="btn btn-danger w-100" type="submit"><i class="bi bi-trash me-1"></i>Delete MoviesHub account</button></form>
+          <div class="form-text mt-2">Delete removes the platform account and linked data. This action only affects the MoviesHub website account.</div>
           {% endif %}
         </div>
       </div>

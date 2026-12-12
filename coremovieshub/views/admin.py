@@ -9,7 +9,7 @@ Sections:
     4. Movie browsing (detail, category, search, list)
     5. Watchlist
     6. Account / profile
-    7. Verification flow
+    7. Account access
     8. Admin (staff-only) views
     9. Static pages (home / about / contact)
    10. Utilities
@@ -58,7 +58,6 @@ from ..models import (
     Category,
     CinematicUniverse,
     ContentRequest,
-    MembershipVerification,
     MovieRating,
     TelegramDigestSubscription,
     TelegramChannel,
@@ -76,10 +75,6 @@ from ..services.personalized_recommendations import get_personalized_recommendat
 from ..services.where_to_watch import get_watch_options
 from ..services.telegram_upload import upload_video_to_channel
 from ..services.universe_linker import auto_link_movie
-from ..telegram_utils import (
-    check_telegram_membership,
-    generate_verification_code,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -280,21 +275,13 @@ def admin_dashboard(request):
         "total_categories": Category.objects.count(),
         "total_channels": TelegramChannel.objects.count(),
         "total_universes": CinematicUniverse.objects.count(),
-        "verified_users": MembershipVerification.objects.filter(
-            membership_status=True, admin_paused=False, user__is_active=True
-        ).count(),
-        "known_telegram_members": MembershipVerification.objects.exclude(
-            telegram_id__isnull=True
-        ).exclude(telegram_id="").count(),
+        "active_accounts": get_user_model().objects.filter(is_active=True).count(),
         "latest_movies": (
             TelegramMovie.objects
             .select_related("category")
             .order_by("-created_at")[:10]
         ),
         "top_movies": TelegramMovie.objects.order_by("-views")[:10],
-        "unverified_users": MembershipVerification.objects.filter(
-            membership_status=False
-        ).count(),
     }
     owner_username = (getattr(settings, "MOVIESHUB_OWNER_USERNAME", "") or "").strip()
     User = get_user_model()

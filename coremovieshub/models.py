@@ -68,7 +68,9 @@ class Video(models.Model):
 
 
 # =====================================================
-# TELEGRAM MEMBERSHIP VERIFICATION
+# LEGACY ACCOUNT ACCESS RECORD
+# Kept under its original model/table name to preserve existing database data.
+# Visitor Telegram verification has been removed; only admin pause metadata is active.
 # =====================================================
 
 class MembershipVerification(models.Model):
@@ -142,7 +144,8 @@ class MembershipVerification(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.user.username} - {'Verified' if self.membership_status else 'Not Verified'}"
+        state = "Access paused" if self.admin_paused else "Account active"
+        return f"{self.user.username} - {state}"
 
 
 # =====================================================
@@ -154,6 +157,7 @@ class UserActivityEvent(models.Model):
 
     class EventType(models.TextChoices):
         ACCOUNT_CREATED = "account_created", "Account created"
+        # Retained as historical event labels for existing audit rows only.
         CHANNEL_JOINED = "channel_joined", "Joined Telegram channel"
         CHANNEL_LEFT = "channel_left", "Left Telegram channel"
         CHANNEL_REMOVED = "channel_removed", "Removed from Telegram channel"

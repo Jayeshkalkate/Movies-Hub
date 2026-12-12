@@ -9,76 +9,28 @@
     <div>
       <a href="{% url 'admin_dashboard' %}" class="text-decoration-none small">← Admin dashboard</a>
       <h2 class="mb-1 mt-2"><i class="bi bi-people-fill me-2"></i>User Management</h2>
-      <p class="text-muted mb-0">Review MoviesHub accounts, channel membership, and tracked activity.</p>
+      <p class="text-muted mb-0">Review MoviesHub accounts, account access, and tracked activity.</p>
     </div>
     <a href="{% url 'admin_dashboard' %}" class="btn btn-outline-secondary align-self-start">Back to dashboard</a>
   </div>
 
-  <div class="mh-identity-panel mb-4" aria-label="MoviesHub account roles">
-    <div class="mh-identity-item">
-      <span class="mh-identity-label">Platform owner</span>
-      <div class="mh-identity-value">
-        <span class="mh-role-pill mh-role-owner"><i class="bi bi-gem"></i> OWNER</span>
-        {% if owner_user %}{{ owner_user.get_full_name|default:owner_user.username }} (@{{ owner_user.username }}){% else %}Not configured{% endif %}
-      </div>
-      <span class="mh-identity-note">Only this website account is the MoviesHub owner. Other subscribers are listed as members.</span>
-    </div>
-    <div class="mh-identity-item">
-      <span class="mh-identity-label">Telegram channel administration</span>
-      <div class="mh-identity-value">
-        <span class="mh-role-pill mh-role-bot"><i class="bi bi-robot"></i> ADMIN BOT</span>
-        {% if telegram_bot_username %}@{{ telegram_bot_username }}{% else %}Bot username not configured{% endif %}
-      </div>
-      <span class="mh-identity-note">The bot is an operational Telegram admin identity, not a MoviesHub subscriber account.</span>
-    </div>
-  </div>
-
   <div class="row g-3 mb-4">
-    <div class="col-6 col-lg-3"><div class="card mh-stat-card h-100 rounded-4"><div class="card-body"><div class="mh-stat-label">Known Telegram accounts</div><div class="mh-stat-value">{{ stats.known_members|intcomma }}</div></div></div></div>
-    <div class="col-6 col-lg-3"><div class="card mh-stat-card h-100 rounded-4"><div class="card-body"><div class="mh-stat-label">Active channel members</div><div class="mh-stat-value text-success">{{ stats.active_members|intcomma }}</div></div></div></div>
     <div class="col-6 col-lg-3"><div class="card mh-stat-card h-100 rounded-4"><div class="card-body"><div class="mh-stat-label">Paused accounts</div><div class="mh-stat-value text-warning">{{ stats.paused_members|intcomma }}</div></div></div></div>
-    <div class="col-6 col-lg-3"><div class="card mh-stat-card h-100 rounded-4"><div class="card-body"><div class="mh-stat-label">Created from Telegram</div><div class="mh-stat-value text-info">{{ stats.telegram_accounts|intcomma }}</div></div></div></div>
-  </div>
-
-  <div class="alert alert-info border-0 rounded-4">
-    <div class="fw-semibold mb-1"><i class="bi bi-info-circle me-1"></i>About Telegram subscriber data</div>
-    This directory includes accounts MoviesHub has learned about from channel join updates, Telegram sign-ins, or the sync tool. Telegram's Bot API does not provide a complete historic subscriber roster. Existing subscribers can open the MoviesHub bot and tap Start once; the bot checks their membership and creates or links their account. Staff can also enter a numeric Telegram user ID below when it is already known. Bot accounts are excluded from the member directory.
-  </div>
-
-  <div class="card rounded-4 mb-4">
-    <div class="card-header pt-3 px-4">
-      <h5 class="mb-0">Add / sync an existing channel member</h5>
-    </div>
-    <div class="card-body px-4">
-      <form method="post" action="{% url 'add_existing_telegram_member' %}" class="row g-3 align-items-end">
-        {% csrf_token %}
-        <div class="col-md-7">
-          <label for="telegram_id" class="form-label">Telegram numeric user ID</label>
-          <input class="form-control" id="telegram_id" name="telegram_id" inputmode="numeric" pattern="[0-9]+" maxlength="20" placeholder="e.g. 123456789" required>
-          <div class="form-text">The bot must be an administrator in the configured channel.</div>
-        </div>
-        <div class="col-md-auto"><button class="btn btn-primary" type="submit" {% if not main_channel_configured %}disabled{% endif %}><i class="bi bi-person-plus me-1"></i>Verify and add</button></div>
-        {% if not main_channel_configured %}<div class="col-12"><small class="text-danger">MAIN_CHANNEL_ID is not configured on the server.</small></div>{% endif %}
-      </form>
-    </div>
   </div>
 
   <div class="card rounded-4">
     <div class="card-header px-4 pt-3">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h5 class="mb-0">Accounts and subscribers</h5>
+        <h5 class="mb-0">MoviesHub accounts</h5>
         <span class="text-muted small">{{ page_obj.paginator.count|intcomma }} record{{ page_obj.paginator.count|pluralize }}</span>
       </div>
       <form method="get" class="row g-2 mt-2 mb-2 mh-user-filters">
-        <div class="col-md-6"><input class="form-control" type="search" name="q" value="{{ query }}" placeholder="Search name, username, email or Telegram ID" aria-label="Search accounts"></div>
+        <div class="col-md-6"><input class="form-control" type="search" name="q" value="{{ query }}" placeholder="Search name, username or email" aria-label="Search accounts"></div>
         <div class="col-md-3">
-          <select class="form-select" name="status" aria-label="Filter by membership status">
+          <select class="form-select" name="status" aria-label="Filter by account status">
             <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All records</option>
-            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active members</option>
+            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active accounts</option>
             <option value="paused" {% if status_filter == 'paused' %}selected{% endif %}>Paused accounts</option>
-            <option value="left" {% if status_filter == 'left' %}selected{% endif %}>Left channel</option>
-            <option value="telegram" {% if status_filter == 'telegram' %}selected{% endif %}>Telegram-linked</option>
-            <option value="website" {% if status_filter == 'website' %}selected{% endif %}>Website-only</option>
           </select>
         </div>
         <div class="col-md-3 d-flex gap-2 mh-filter-actions"><button class="btn btn-outline-primary flex-grow-1" type="submit">Filter</button><a class="btn btn-outline-secondary" href="{% url 'user_management' %}">Reset</a></div>
@@ -87,7 +39,7 @@
     <div class="mh-table-scroll">
       <table class="table table-hover align-middle mh-data-table mh-user-table">
         <thead><tr>
-          <th class="mh-user-column">User</th><th class="mh-telegram-column">Telegram</th><th>Status</th><th class="mh-record-column">MoviesHub record</th><th class="mh-time-column">Last login</th><th class="mh-time-column">Last activity</th><th>Activity events</th><th class="mh-manage-column text-end pe-4">Manage</th>
+          <th class="mh-user-column">User</th><th>Status</th><th class="mh-record-column">MoviesHub record</th><th class="mh-time-column">Last login</th><th class="mh-time-column">Last activity</th><th>Activity events</th><th class="mh-manage-column text-end pe-4">Manage</th>
         </tr></thead>
         <tbody>
           {% for membership in memberships %}
@@ -96,25 +48,15 @@
               <span class="mh-cell-main">{{ membership.user.get_full_name|default:membership.user.username }}</span>
               <span class="mh-cell-sub">@{{ membership.user.username }}{% if membership.user.email %} · {{ membership.user.email }}{% endif %}</span>
               {% if membership.user.pk == owner_user_id %}<span class="mh-role-pill mh-role-owner mt-2"><i class="bi bi-gem"></i> OWNER</span>
-              {% elif membership.telegram_id %}<span class="mh-role-pill mh-role-member mt-2">SUBSCRIBER</span>
-              {% else %}<span class="mh-role-pill mt-2">WEBSITE ACCOUNT</span>{% endif %}
-              {% if membership.account_created_from_telegram %}<span class="badge text-bg-info ms-1 mt-2">Auto-created</span>{% endif %}
-            </td>
-            <td>
-              {% if membership.telegram_id %}
-                <span class="mh-cell-main">{% if membership.telegram_username %}@{{ membership.telegram_username }}{% else %}No public username{% endif %}</span>
-                <span class="mh-cell-sub">ID: {{ membership.telegram_id }}</span>
-              {% else %}<span class="text-muted">Not linked</span>{% endif %}
+              {% else %}<span class="mh-role-pill mt-2">MOVIESHUB ACCOUNT</span>{% endif %}
             </td>
             <td class="mh-no-wrap">
               {% if membership.admin_paused or not membership.user.is_active %}<span class="badge text-bg-warning">Paused</span>
-              {% elif membership.membership_status %}<span class="badge text-bg-success">Active</span>
-              {% elif membership.telegram_id %}<span class="badge text-bg-secondary">Not in channel</span>
-              {% else %}<span class="badge text-bg-light">Website account</span>{% endif %}
+              {% else %}<span class="badge text-bg-success">Active</span>{% endif %}
             </td>
             <td>
               <span class="mh-cell-main">{{ membership.created_at|date:"d M Y" }}</span>
-              <span class="mh-cell-sub">Verified: {{ membership.verified_at|date:"d M Y, H:i"|default:"—" }}</span>
+              <span class="mh-cell-sub">MoviesHub account</span>
             </td>
             <td class="mh-no-wrap">{{ membership.user.last_login|date:"d M Y, H:i"|default:"Never" }}</td>
             <td class="mh-no-wrap">{{ membership.last_activity|date:"d M Y, H:i"|default:"—" }}</td>
@@ -122,7 +64,7 @@
             <td class="text-end pe-4"><a class="btn btn-sm btn-outline-primary" href="{% url 'user_management_detail' membership.pk %}"><i class="bi bi-sliders me-1"></i>{% if membership.user.pk == owner_user_id %}View{% else %}Manage{% endif %}</a></td>
           </tr>
           {% empty %}
-          <tr><td colspan="8" class="text-center py-5"><i class="bi bi-people fs-1 text-muted"></i><p class="text-muted mb-0 mt-2">No account records match this filter yet.</p></td></tr>
+          <tr><td colspan="7" class="text-center py-5"><i class="bi bi-people fs-1 text-muted"></i><p class="text-muted mb-0 mt-2">No account records match this filter yet.</p></td></tr>
           {% endfor %}
         </tbody>
       </table>

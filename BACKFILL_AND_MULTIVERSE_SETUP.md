@@ -89,7 +89,7 @@ missing or the free-tier quota is hit, so the site never breaks.
   `upload_movie`, `edit_movie`, `delete_movie`, `add_category` views
   and templates under `templates/admin/`.
 - **User accounts**: already built — register/login/profile/edit
-  profile, plus Telegram membership verification as a join-gate.
+  profile. Telegram membership verification is no longer used as a join-gate.
   Payment processing is not implemented (you marked it optional) —
   say the word if you want a real gateway (e.g. Razorpay/Stripe) wired
   in next.

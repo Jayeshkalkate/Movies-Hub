@@ -207,7 +207,7 @@ def parse_season_episode(text: str) -> Tuple[Optional[int], Optional[int]]:
     # Season-only patterns (Season 2, S02, S2)
     season_pats = [
         re.compile(r'(?i)season\s*(\d{1,2})'),
-        re.compile(r'(?i)[Ss](\d{1,2})(?![Ee])'),  # S followed by digits, not followed by E
+        re.compile(r'(?i)(?<![A-Za-z0-9])[Ss](\d{1,2})(?![Ee0-9])'),  # S followed by digits, not followed by E
     ]
     for pat in season_pats:
         m = pat.search(text)

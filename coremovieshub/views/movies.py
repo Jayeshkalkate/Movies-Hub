@@ -9,7 +9,7 @@ Sections:
     4. Movie browsing (detail, category, search, list)
     5. Watchlist
     6. Account / profile
-    7. Verification flow
+    7. Account access
     8. Admin (staff-only) views
     9. Static pages (home / about / contact)
    10. Utilities
@@ -73,16 +73,12 @@ from ..services.gemini_search import (
     rank_titles_with_gemini,
 )
 from ..services.recommendations import get_recommendations
-from ..services.telegram_accounts import can_access_telegram_content
+from ..services.account_access import can_access_telegram_content
 from ..services.personalized_recommendations import get_personalized_recommendations
 from ..services.where_to_watch import get_watch_options
 from ..services.telegram_upload import upload_video_to_channel
 from ..services.universe_linker import auto_link_movie
 from ..utils.log_sanitizer import sanitize_external_error
-from ..telegram_utils import (
-    check_telegram_membership,
-    generate_verification_code,
-)
 
 logger = logging.getLogger(__name__)
 

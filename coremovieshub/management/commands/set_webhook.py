@@ -28,8 +28,7 @@ class Command(BaseCommand):
                     # silently exclude channel posts. Always send it explicitly.
                     "allowed_updates": [
                         "message", "edited_message", "channel_post",
-                        "edited_channel_post", "callback_query", "my_chat_member",
-                        "chat_member",
+                        "edited_channel_post", "callback_query",
                     ],
                 },
                 timeout=(5, 15),

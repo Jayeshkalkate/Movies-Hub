@@ -85,7 +85,13 @@ class Command(BaseCommand):
         processed = changed_records = unchanged = failed = 0
         field_counts: dict[str, int] = {}
 
-        for movie in queryset.iterator(chunk_size=50):
+        # Materialize only primary keys before making provider/network calls.
+        # Keeping QuerySet.iterator() open across HTTP requests can invalidate
+        # PostgreSQL server-side cursors when the connection is reset or when
+        # the database uses transaction pooling (e.g. hosted Postgres/PgBouncer).
+        movie_ids = list(queryset.values_list("pk", flat=True))
+        for movie_id in movie_ids:
+            movie = TelegramMovie.objects.select_related("channel__category", "category").get(pk=movie_id)
             processed += 1
             try:
                 changed = enrich_movie_record(

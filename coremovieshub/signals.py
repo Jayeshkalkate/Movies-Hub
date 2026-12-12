@@ -8,12 +8,7 @@ from .services.user_activity import record_user_activity
 
 @receiver(user_logged_in)
 def log_user_login(sender, request, user, **kwargs):
-    if request and request.path.startswith("/telegram/login/"):
-        record_user_activity(
-            user, "telegram_login", "Signed in to MoviesHub with Telegram"
-        )
-    else:
-        record_user_activity(user, "login", "Signed in to MoviesHub")
+    record_user_activity(user, "login", "Signed in to MoviesHub")
 
 
 @receiver(user_logged_out)

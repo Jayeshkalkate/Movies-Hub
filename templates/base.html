@@ -1706,12 +1706,6 @@
                         </a>
                     </li>
                     <li role="none">
-                        <a href="{% url 'verify_telegram' %}" role="menuitem"
-                           class="{% if 'verify_telegram' in request.path %}active{% endif %}">
-                            <i class="fab fa-telegram" aria-hidden="true"></i> Verify
-                        </a>
-                    </li>
-                    <li role="none">
                         <a href="{% url 'create_content_request' %}" role="menuitem"
                            class="{% if 'content/request' in request.path %}active{% endif %}">
                             <i class="fas fa-paper-plane" aria-hidden="true"></i> Request Content
