@@ -229,20 +229,15 @@ def validate_telegram_login_payload(
 
 
 def can_access_telegram_content(user) -> bool:
-    """Apply live channel membership to automatically created Telegram users.
+    """Check MoviesHub account access without requiring Telegram membership.
 
-    Existing password-based MoviesHub accounts retain their previous access
-    behaviour; only accounts created from a Telegram join event are gated here.
+    Visitors need an active MoviesHub account, not membership in the source
+    Telegram channel. Membership records remain available for account linking
+    and administration, while staff-paused accounts stay blocked.
     """
     if not getattr(user, "is_authenticated", False):
         return False
     if not getattr(user, "is_active", True):
         return False
     verification = MembershipVerification.objects.filter(user=user).first()
-    if not verification:
-        return True
-    if verification.admin_paused:
-        return False
-    if not verification.account_created_from_telegram:
-        return True
-    return bool(verification.membership_status)
+    return not bool(verification and verification.admin_paused)

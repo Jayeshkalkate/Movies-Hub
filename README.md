@@ -74,11 +74,14 @@ python manage.py runserver
 
 New members who join the configured `MAIN_CHANNEL_ID` channel are automatically
 created as MoviesHub users when Telegram delivers the `chat_member` event. They
-can then open the website and use **Continue with Telegram** to create a browser
-session. Members who leave lose access to the library and downloads until they
-rejoin. Existing subscribers can send `/start` to the bot once to sync their
-account. The bot must be an administrator in the channel, and the Telegram
-Login Widget domain must be registered with `@BotFather` using `/setdomain`.
+can then open the website and use **Continue with Telegram** as an optional
+sign-in method, or use a normal MoviesHub account. Channel membership is tracked
+for account linking and administration, but it is not required to browse the
+website or download files. Download access requires an active MoviesHub account;
+staff-paused accounts remain blocked. Existing subscribers can send `/start` to
+the bot once to sync their account. The bot must be an administrator in the
+channel, and the Telegram Login Widget domain must be registered with `@BotFather`
+using `/setdomain` when Telegram sign-in is enabled.
 
 See [TELEGRAM_AUTO_ACCOUNT_SETUP.md](TELEGRAM_AUTO_ACCOUNT_SETUP.md) for the
 one-time Telegram setup, deployment steps, data fields and existing-member

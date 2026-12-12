@@ -59,7 +59,6 @@ from ..services.user_activity import record_user_activity
 from ..models import (
     Category,
     CinematicUniverse,
-    MembershipVerification,
     MovieRating,
     TelegramDigestSubscription,
     TelegramChannel,
@@ -134,9 +133,7 @@ def movie_detail(request, movie_id):
         id=movie_id,
     )
 
-    verification = None
     if request.user.is_authenticated:
-        verification, _ = MembershipVerification.objects.get_or_create(user=request.user)
         try:
             record_user_activity(
                 request.user, "movie_viewed", f"Viewed movie: {movie.title}",
@@ -178,9 +175,9 @@ def movie_detail(request, movie_id):
     # Downloads stay inside MoviesHub. Larger files require a configured
     # self-hosted Telegram Bot API server; we never silently redirect users
     # to a Telegram channel post.
-    # Keep the Download action visible for verified members even when the
-    # source file is missing or exceeds the hosted Bot API limit. The endpoint
-    # reports the precise reason instead of silently hiding the action.
+    # Keep the Download action visible to signed-in users even when the source
+    # file is missing or exceeds the hosted Bot API limit. The endpoint reports
+    # the precise reason instead of silently hiding the action.
     download_available = bool(movie.get_telegram_download_file_ids())
 
     # Which cinematic universe(s) is this movie part of? Used to show
@@ -199,7 +196,7 @@ def movie_detail(request, movie_id):
         "movies/movie_detail.html",
         {
             "movie": movie,
-            "is_verified": bool(verification and verification.membership_status),
+            "download_access_allowed": can_access_telegram_content(request.user),
             "recommendations": recommendations,
             "watch_options": watch_options,
             "rating_average": rating_summary["average"],
@@ -256,7 +253,7 @@ def website_download(request, movie_id):
     multi-gigabyte file into memory or stages a second copy on the web service.
     """
     if not can_access_telegram_content(request.user):
-        messages.warning(request, "Your MoviesHub access is paused because you are no longer in the official Telegram channel. Rejoin to restore access.")
+        messages.warning(request, "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.")
         return redirect("home")
 
     movie = get_object_or_404(TelegramMovie, id=movie_id)
@@ -422,7 +419,7 @@ def website_download(request, movie_id):
 def video_list(request):
     """Public movie library (paginated, filterable)."""
     if not can_access_telegram_content(request.user):
-        messages.warning(request, "Your MoviesHub access is paused because you are no longer in the official Telegram channel. Rejoin to restore access.")
+        messages.warning(request, "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.")
         return redirect("home")
 
     movies = (
@@ -463,7 +460,7 @@ def video_list(request):
 def download_movie(request, movie_id):
     """Start the browser download directly; the source transfer stays server-side."""
     if not can_access_telegram_content(request.user):
-        messages.warning(request, "Your MoviesHub access is paused because you are no longer in the official Telegram channel. Rejoin to restore access.")
+        messages.warning(request, "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.")
         return redirect("home")
 
     movie = get_object_or_404(TelegramMovie, id=movie_id)
@@ -567,7 +564,7 @@ def download_movie(request, movie_id):
 def download_job_progress(request, movie_id, job_id):
     """Render a refreshable, session-protected page for a queued download."""
     if not can_access_telegram_content(request.user):
-        messages.warning(request, "Your MoviesHub access is paused because your Telegram membership could not be verified.")
+        messages.warning(request, "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.")
         return redirect("home")
     session_jobs = request.session.get("movieshub_download_jobs", {})
     job = session_jobs.get(str(job_id)) if isinstance(session_jobs, dict) else None
@@ -594,7 +591,7 @@ def download_job_progress(request, movie_id, job_id):
 def download_job_status(request, job_id):
     """Return progress for a background Telegram file-preparation job."""
     if not can_access_telegram_content(request.user):
-        return JsonResponse({"error": "membership_required"}, status=403)
+        return JsonResponse({"error": "movieshub_access_paused"}, status=403)
     session_jobs = request.session.get("movieshub_download_jobs", {})
     job = session_jobs.get(str(job_id)) if isinstance(session_jobs, dict) else None
     if not job or job.get("user_id") != request.user.pk:
@@ -617,7 +614,7 @@ def download_job_status(request, job_id):
 def download_job_file(request, movie_id, job_id):
     """Stream a prepared file from the private gateway to the user's browser."""
     if not can_access_telegram_content(request.user):
-        return HttpResponse("Telegram membership verification is required.", status=403)
+        return HttpResponse("MoviesHub account access is paused.", status=403)
     session_jobs = request.session.get("movieshub_download_jobs", {})
     job = session_jobs.get(str(job_id)) if isinstance(session_jobs, dict) else None
     if not job or job.get("user_id") != request.user.pk or job.get("movie_id") != movie_id:

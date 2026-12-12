@@ -54,7 +54,7 @@
   async function checkStatus() {
     try {
       const response = await fetch(statusUrl, {credentials: "same-origin", cache: "no-store"});
-      if (!response.ok) throw new Error(response.status === 403 ? "Telegram membership verification is required." : "Download status is temporarily unavailable.");
+      if (!response.ok) throw new Error(response.status === 403 ? "MoviesHub download access is paused for this account." : "Download status is temporarily unavailable.");
       const data = await response.json();
 
       if (data.status === "ready") {

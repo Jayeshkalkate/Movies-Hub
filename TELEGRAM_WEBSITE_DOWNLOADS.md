@@ -2,9 +2,11 @@
 
 MoviesHub prepares an authorized Telegram channel file in a server-side background job, then streams the prepared file to the signed-in user's browser. The browser receives an attachment from the MoviesHub domain; it is not sent to a Telegram channel URL. The movie detail page remains open while a separate progress tab waits for preparation and the browser's Downloads manager handles the actual transfer.
 
-Only use this feature for media MoviesHub is authorized to distribute. The user's existing
-MoviesHub sign-in and official-channel membership check remain required. The bot must have
-access to the source channel post and its `file_id`. A post URL alone is not enough.
+Only use this feature for media MoviesHub is authorized to distribute. A visitor needs an
+active MoviesHub account; joining the Telegram source channel, opening Telegram, and sharing
+Telegram credentials are not required. The MoviesHub backend uses its own bot authorization.
+The bot must have access to the source channel post and its `file_id`. A post URL alone is not
+enough. Staff-paused or inactive MoviesHub accounts remain blocked.
 
 ## File-size behavior
 
@@ -18,7 +20,7 @@ access to the source channel post and its `file_id`. A post URL alone is not eno
 
 ## Architecture
 
-1. `movieshub` (Django web service) checks authentication and Telegram membership.
+1. `movieshub` (Django web service) checks the visitor's MoviesHub login and account status.
 2. The official Telegram Bot API server runs in `--local` mode in a private Render service.
 3. The Bot API server's `getFile` result includes an absolute path on that private service's disk.
 4. `telegram-local-api/gateway.py` validates that path remains under the configured data directory, then streams the file in 1 MiB chunks and supports one byte range per request.

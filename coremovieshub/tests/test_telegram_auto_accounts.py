@@ -72,7 +72,7 @@ class TelegramAutoAccountTests(TestCase):
         self.assertTrue(verification.membership_status)
         self.assertTrue(can_access_telegram_content(user))
 
-    def test_repeated_join_updates_same_account_and_leave_revokes_access(self):
+    def test_repeated_join_updates_same_account_and_leaving_does_not_block_site_access(self):
         first = sync_channel_membership(
             chat_id=MAIN_CHANNEL,
             telegram_user=self.profile,
@@ -94,7 +94,24 @@ class TelegramAutoAccountTests(TestCase):
             status="left",
         )
         self.assertFalse(left.membership_status)
-        self.assertFalse(can_access_telegram_content(left.user))
+        self.assertTrue(can_access_telegram_content(left.user))
+
+
+    def test_staff_pause_still_blocks_movieshub_access(self):
+        verification = sync_channel_membership(
+            chat_id=MAIN_CHANNEL,
+            telegram_user=self.profile,
+            status="member",
+        )
+        verification.admin_paused = True
+        verification.save(update_fields=["admin_paused"])
+        self.assertFalse(can_access_telegram_content(verification.user))
+
+    def test_unlinked_password_account_does_not_need_telegram_membership(self):
+        user = get_user_model().objects.create_user(
+            username="website-user", password="strong-password-123"
+        )
+        self.assertTrue(can_access_telegram_content(user))
 
     def test_only_configured_main_channel_creates_accounts(self):
         result = sync_channel_membership(

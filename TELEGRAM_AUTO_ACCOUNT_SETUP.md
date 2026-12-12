@@ -12,12 +12,15 @@ opened on the website through **Continue with Telegram**.
    assigned a fabricated email address.
 3. The account stores only the Telegram ID, first and last name, public
    username, and language code when available.
-4. On the website, the member chooses **Continue with Telegram**. MoviesHub
-   verifies Telegram's signed login data and calls `getChatMember` to check
-   that the user is still in the main channel before creating a browser session.
+4. On the website, the member may choose **Continue with Telegram**. MoviesHub
+   verifies Telegram's signed login data and calls `getChatMember` as part of
+   this optional Telegram sign-in method. Standard MoviesHub username/password
+   sign-in remains available independently.
 5. When Telegram reports that an automatically created account has left or
-   been removed from the main channel, its platform library/download access is
-   paused. Rejoining restores access.
+   been removed from the main channel, the membership record is updated for
+   administration and account-linking purposes. Leaving the channel does not
+   block the website library or downloads. Staff can separately pause a
+   MoviesHub account from the user-management dashboard.
 
 Telegram does not provide a phone number or email address in a channel-member
 update or the legacy Login Widget payload. MoviesHub does not attempt to infer
@@ -84,8 +87,9 @@ python manage.py test coremovieshub.tests.test_telegram_auto_accounts
 ```
 
 The legacy JavaScript Login Widget is used for compatibility with the existing
-bot setup. Telegram's current login documentation also describes its newer
-OpenID Connect flow; a future migration can replace the widget without
+bot setup. Telegram sign-in is optional; visitors do not need a Telegram session
+to use MoviesHub downloads. Telegram's current login documentation also describes
+its newer OpenID Connect flow; a future migration can replace the widget without
 changing the channel-membership account-sync service.
 
 
