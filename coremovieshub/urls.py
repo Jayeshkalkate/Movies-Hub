@@ -79,12 +79,12 @@ urlpatterns = [
          views.watch_movie,
          name="watch_trailer"),
 
-    # 'Download Movie' button target — pulls the Telegram-shared content.
+    # 'Download on Telegram' button target — redirects to the Telegram post.
     path("download/<int:movie_id>/",
          views.download_movie,
          name="download_movie"),
 
-    # Hosted Bot API fallback for small files and explicit legacy downloads.
+    # Legacy route retained for compatibility; now redirects to the Telegram post.
     path("website-download/<int:movie_id>/",
          views.website_download,
          name="website_download"),

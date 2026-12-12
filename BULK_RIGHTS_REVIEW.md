@@ -1,12 +1,13 @@
 # Bulk rights review in Manage Movies
 
-The Manage Movies page now supports selecting multiple titles and applying one shared rights-review decision.
+The Manage Movies page supports applying one shared staff rights-review decision to selected titles, including every record matching the current filters across pagination.
 
 1. Open **Dashboard → Manage Movies**.
-2. Use the filters first if you want to narrow the list.
-3. Tick individual movie checkboxes, or use **Select all on this page**.
-4. Choose **Approve selected**, **Keep pending**, or **Reject selected**.
-5. For approval, provide the legal basis, evidence/licence URL, and distribution scope. The evidence and scope must cover every selected title. Add an expiry date when the permission has one.
-6. Click **Apply** and confirm the action.
+2. Apply search, category, or rights-status filters to define the target set.
+3. Tick individual rows or use **Select all on this page**. To include every matching title across all pages, choose **Select all matching titles across all pages**.
+4. Uncheck any visible rows that should be excluded. The selection counter reports the cross-page selection and exclusions.
+5. Choose **Approve selected**, **Keep pending**, or **Reject selected**.
+6. For approval, provide the legal basis, evidence/licence URL, and distribution scope. The evidence and scope must genuinely apply to every selected title; the scope must explicitly include Telegram channel distribution for the Telegram handoff button to become available. Add an expiry date when the permission has one.
+7. Click **Apply** and confirm the action. Review the success, skipped, and failed counts and any row-level validation messages.
 
-Selection applies only to the currently visible page (up to 25 titles by default), not every page in the catalogue. Repeat on another page if needed. Bulk approval does not bypass the evidence requirements, and newly imported Telegram titles remain unreviewed by default.
+Bulk processing does not bypass evidence requirements, manufacture permissions, or approve content merely because it exists in the database or Telegram channel. Titles with pending, rejected, expired, incomplete, or non-Telegram distribution approval remain unavailable through the website's Telegram handoff. Newly imported Telegram titles remain unreviewed by default.

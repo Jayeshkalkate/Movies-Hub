@@ -570,7 +570,7 @@ class TelegramMovie(models.Model):
     download_authorized = models.BooleanField(
         default=False,
         help_text=(
-            "Enable direct website downloads only after verifying that MoviesHub "
+            "Enable Telegram channel handoff only after verifying that MoviesHub "
             "has the legal right to distribute this file. Telegram availability is not proof of rights."
         ),
     )
@@ -579,7 +579,7 @@ class TelegramMovie(models.Model):
         choices=DOWNLOAD_RIGHTS_CHOICES,
         blank=True,
         default="",
-        help_text="Document the legal basis for direct distribution. Required for website downloads.",
+        help_text="Document the legal basis for Telegram channel distribution. Required before the Telegram handoff is enabled.",
     )
     download_rights_reference = models.URLField(
         blank=True,
@@ -602,7 +602,7 @@ class TelegramMovie(models.Model):
         max_length=300,
         blank=True,
         default="",
-        help_text="Exact permission scope, for example worldwide website downloads or India-only downloads.",
+        help_text="Exact permission scope, including whether Telegram channel distribution is allowed and any territory or format restrictions.",
     )
     download_rights_valid_until = models.DateField(
         null=True,
@@ -733,12 +733,6 @@ class TelegramMovie(models.Model):
             self.slug = slug
         super().save(*args, **kwargs)
 
-    # Telegram's hosted Bot API supports getFile downloads up to 20 MB.
-    # The official Local Bot API server removes that download-size limit.
-    # This threshold is only a hosted-API fallback; it is not a MoviesHub
-    # download cap when the private Local Bot API gateway is enabled.
-    WEBSITE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024
-
     @property
     def download_rights_is_expired(self):
         return bool(
@@ -766,16 +760,6 @@ class TelegramMovie(models.Model):
             and not self.download_rights_is_expired
         )
 
-    @property
-    def can_download_from_website(self):
-        if not self.download_rights_verified or not self.get_telegram_download_file_ids():
-            return False
-        if getattr(settings, "TELEGRAM_LOCAL_API_ENABLED", False):
-            return bool(getattr(settings, "TELEGRAM_DOWNLOAD_GATEWAY_ENABLED", False))
-        if self.file_size_bytes is None:
-            return True  # Let Telegram validate unknown-size files at request time.
-        return self.file_size_bytes <= self.WEBSITE_DOWNLOAD_MAX_BYTES
-
     # -------------------------------------------------
     # Convenience: resolved trailer (own field first,
     # then TMDB lookup is done in the view, not here)
@@ -793,10 +777,56 @@ class TelegramMovie(models.Model):
                 return list(dict.fromkeys(ordered))
         return [self.telegram_file_id] if self.telegram_file_id else []
 
+    def get_telegram_message_url(self) -> str:
+        """Return a trusted Telegram post URL, deriving a private-channel URL if possible.
+
+        The website never proxies a media file. It sends the member to the original
+        Telegram post, where Telegram handles file size, delivery and account access.
+        """
+        from urllib.parse import urlsplit
+
+        stored_url = (self.telegram_message_link or "").strip()
+        if stored_url:
+            try:
+                parsed = urlsplit(stored_url)
+                hostname = (parsed.hostname or "").lower()
+                if (
+                    parsed.scheme.lower() == "https"
+                    and hostname in {"t.me", "telegram.me"}
+                    and len([part for part in parsed.path.split("/") if part]) >= 2
+                    and not parsed.username
+                    and not parsed.password
+                    and parsed.port in (None, 443)
+                ):
+                    return stored_url
+            except ValueError:
+                # Invalid ports / malformed URLs are ignored; a safe fallback may exist.
+                pass
+
+        message_id = self.telegram_message_id
+        if not message_id or not self.channel_id:
+            return ""
+
+        chat_id = str(self.channel.chat_id or "").strip()
+        if chat_id.startswith("-100") and chat_id[4:].isdigit():
+            return f"https://t.me/c/{chat_id[4:]}/{message_id}"
+        return ""
+
+    @property
+    def telegram_distribution_verified(self) -> bool:
+        """Require the recorded approval scope to explicitly include Telegram distribution."""
+        scope = (self.download_rights_scope or "").casefold()
+        return bool(self.download_rights_verified and "telegram" in scope)
+
+    @property
+    def can_open_on_telegram(self) -> bool:
+        """Only titles with Telegram-specific approval and a trusted post can be handed off."""
+        return bool(self.telegram_distribution_verified and self.get_telegram_message_url())
+
     @property
     def has_download(self) -> bool:
-        """True only when a rights-approved website download path is available."""
-        return bool(self.download_rights_verified and self.can_download_from_website)
+        """True only when a rights-approved Telegram post handoff is available."""
+        return self.can_open_on_telegram
 
 
 # =====================================================

@@ -1,4 +1,4 @@
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.urls import reverse
@@ -18,55 +18,46 @@ class SiteReliabilityTests(TestCase):
         html = self.client.get(reverse("home")).content.decode()
         self.assertEqual(html.count("bootstrap.bundle.min.js"), 1)
 
-    def test_hosted_bot_api_download_limit_is_20mb(self):
+    def test_telegram_handoff_does_not_depend_on_file_size_or_download_gateway(self):
         movie = TelegramMovie(
-            telegram_file_id="test-file-id",
-            file_size_bytes=25 * 1024 * 1024,
-            download_authorized=True,
-            download_rights_basis="permission",
-            download_rights_status="approved",
-            download_rights_reference="https://rights.example.test/permission",
-            download_rights_scope="Worldwide direct website downloads",
-            download_rights_reviewed_by=get_user_model()(username="rights-reviewer"),
-            download_rights_reviewed_at=timezone.now(),
-        )
-        self.assertFalse(movie.can_download_from_website)
-        movie.file_size_bytes = 5 * 1024 * 1024
-        self.assertTrue(movie.can_download_from_website)
-
-    @override_settings(
-        TELEGRAM_LOCAL_API_ENABLED=True,
-        TELEGRAM_DOWNLOAD_GATEWAY_ENABLED=True,
-    )
-    def test_local_bot_api_allows_large_website_downloads(self):
-        movie = TelegramMovie(
-            telegram_file_id="test-file-id",
+            telegram_message_link="https://t.me/c/1234567890/42",
             file_size_bytes=9 * 1024 * 1024 * 1024,
             download_authorized=True,
             download_rights_basis="permission",
             download_rights_status="approved",
             download_rights_reference="https://rights.example.test/permission",
-            download_rights_scope="Worldwide direct website downloads",
+            download_rights_scope="Telegram channel distribution; worldwide",
             download_rights_reviewed_by=get_user_model()(username="rights-reviewer"),
             download_rights_reviewed_at=timezone.now(),
         )
-        self.assertTrue(movie.can_download_from_website)
+        self.assertTrue(movie.can_open_on_telegram)
         self.assertTrue(movie.has_download)
 
-    @override_settings(
-        TELEGRAM_LOCAL_API_ENABLED=True,
-        TELEGRAM_DOWNLOAD_GATEWAY_ENABLED=False,
-    )
-    def test_local_bot_api_requires_private_download_gateway(self):
+    def test_telegram_handoff_requires_scope_to_explicitly_cover_telegram(self):
         movie = TelegramMovie(
-            telegram_file_id="test-file-id",
-            file_size_bytes=9 * 1024 * 1024 * 1024,
+            telegram_message_link="https://t.me/c/1234567890/42",
             download_authorized=True,
             download_rights_basis="permission",
             download_rights_status="approved",
             download_rights_reference="https://rights.example.test/permission",
-            download_rights_scope="Worldwide direct website downloads",
+            download_rights_scope="Worldwide website distribution only",
             download_rights_reviewed_by=get_user_model()(username="rights-reviewer"),
             download_rights_reviewed_at=timezone.now(),
         )
-        self.assertFalse(movie.can_download_from_website)
+        self.assertTrue(movie.download_rights_verified)
+        self.assertFalse(movie.can_open_on_telegram)
+        self.assertFalse(movie.has_download)
+
+    def test_telegram_handoff_does_not_require_a_bot_file_id(self):
+        movie = TelegramMovie(
+            telegram_message_link="https://t.me/c/1234567890/42",
+            telegram_file_id="",
+            download_authorized=True,
+            download_rights_basis="permission",
+            download_rights_status="approved",
+            download_rights_reference="https://rights.example.test/permission",
+            download_rights_scope="Telegram channel distribution; worldwide",
+            download_rights_reviewed_by=get_user_model()(username="rights-reviewer"),
+            download_rights_reviewed_at=timezone.now(),
+        )
+        self.assertTrue(movie.can_open_on_telegram)

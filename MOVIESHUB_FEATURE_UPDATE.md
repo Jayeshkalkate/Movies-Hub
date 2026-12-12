@@ -16,25 +16,24 @@ This update builds on the supplied MoviesHub codebase. It focuses on the highest
 - The existing watchlist is reused for Want to Watch, avoiding a duplicate store.
 - Library entries are visible only to their owner. Staff can inspect records from Django admin.
 
-### Website download flow
-- The movie page no longer sends a user to a Telegram post or asks the user to join a Telegram channel to obtain a download.
-- Starting a queued download uses a CSRF-protected POST. The user then sees a MoviesHub status page, and a ready file is streamed from MoviesHub.
-- Download job status and file endpoints require the initiating user’s session and re-check the title’s distribution approval.
-- The hosted Bot API fallback redirects to a GET stream after POST initiation, allowing browser `Range`/resume requests.
-- Direct website downloads are disabled by default. Staff must explicitly mark a title as authorized and choose a documented distribution-rights basis in the movie admin form before a direct file can be delivered.
-- Multi-part / large-file preparation still requires the private Local Bot API download gateway. Telegram remains a backend source/ingestion integration in this codebase; it is not part of the end-user download journey.
+### Telegram download handoff
+- The movie page shows **Download on Telegram** only for titles with an active staff-reviewed approval, a rights scope that explicitly includes Telegram channel distribution, and a trusted Telegram post URL.
+- Clicking the button sends the signed-in user directly to the original Telegram message. Telegram handles access, download transfer, file-size limits, and device storage.
+- MoviesHub does not call `getFile`, start background download jobs, proxy large media, assemble parts, or create another copy on the website service.
+- Legacy website-stream and download-job URLs are retained only for compatibility. They redirect to the Telegram post or return HTTP 410 for the obsolete job-status endpoint.
+- An approval is not inferred from a Telegram post or file ID. Missing, pending, rejected, expired, or incomplete rights records keep the handoff unavailable.
 
 ## Deployment / database notes
 
-The supplied archive already contains migration `0017_download_rights_and_personal_library.py` for the rights-approval fields and personal-library table. Apply migrations before deploying this code:
+The supplied archive contains migrations `0017`–`0019` for rights review and audit history, plus `0020` to synchronize the updated Telegram distribution help text. Apply migrations before deploying this code:
 
 ```bash
 python manage.py migrate --noinput
 ```
 
-For large or multi-part files, configure the private Local Bot API service and the MoviesHub download gateway using the existing environment-variable documentation. Hosted Bot API downloads remain subject to Telegram's hosted file-transfer limit.
+No private media-download gateway is required for the user download flow. If the bot itself uses a Local Bot API service for ingestion or upload operations, keep its Bot API URL configured independently.
 
-Do not enable direct downloads for a title unless MoviesHub has verified that it has the required distribution rights. The existence of a Telegram source file is not evidence of permission to redistribute it.
+Do not enable the Telegram handoff for a title unless the recorded evidence and scope cover distribution through the Telegram channel. The existence of a Telegram source file is not evidence of permission to redistribute it.
 
 ## Verification status
 

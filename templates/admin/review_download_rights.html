@@ -9,7 +9,7 @@
     <div>
       <a href="{% url 'movie_management' %}" class="small text-decoration-none">← Back to Manage Movies</a>
       <h2 class="mt-2 mb-1"><i class="bi bi-shield-check me-2"></i>Review Distribution Rights</h2>
-      <p class="text-muted mb-0">Manually verify whether MoviesHub is permitted to distribute this title as a direct website download.</p>
+      <p class="text-muted mb-0">Manually verify whether MoviesHub is permitted to distribute this title through its Telegram channel.</p>
     </div>
     <a href="{% url 'movie_detail' movie.id %}" target="_blank" rel="noopener" class="btn btn-outline-secondary">View movie page <i class="bi bi-box-arrow-up-right ms-1"></i></a>
   </div>
@@ -38,13 +38,13 @@
 
   <div class="alert alert-warning rounded-4" role="alert">
     <strong><i class="bi bi-exclamation-triangle me-1"></i>Manual legal review required.</strong>
-    A Telegram post, file ID, streaming subscription, third-party download page, or TMDB listing does not establish redistribution permission. Check the evidence and confirm that it covers downloadable distribution by MoviesHub, the intended territory, and the permission period. The site cannot independently authenticate the document or rights holder.
+    A Telegram post or file ID does not establish redistribution permission. Check the evidence and confirm that it covers distribution through the intended Telegram channel, territory, and permission period. The site cannot independently authenticate the document or rights holder.
   </div>
 
   <div class="card border-0 shadow-sm rounded-4">
     <div class="card-header bg-transparent border-0 pt-4 px-4">
       <h5 class="mb-1">Evidence and review decision</h5>
-      <p class="small text-muted mb-0">Approval requires a legal basis, evidence reference, and an explicit distribution scope.</p>
+      <p class="small text-muted mb-0">Approval requires a legal basis, evidence reference, and an explicit scope covering Telegram channel distribution.</p>
     </div>
     <div class="card-body px-4 pb-4">
       <form method="post" novalidate>
@@ -93,6 +93,6 @@
       </form>
     </div>
   </div>
-  <p class="small text-muted mt-3 mb-0">The review records the signed-in staff account and timestamp. When permission expires, website download access is automatically disabled by the download authorization check.</p>
+  <p class="small text-muted mt-3 mb-0">The review records the signed-in staff account and timestamp. When permission expires, the Telegram handoff button is automatically disabled by the download authorization check.</p>
 </div>
 {% endblock %}

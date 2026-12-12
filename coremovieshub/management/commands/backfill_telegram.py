@@ -30,11 +30,11 @@ IMPORTANT
 ---------
 Backfilled movies intentionally have NO telegram_file_id. Telethon returns
 the internal document id (an int), which is NOT a Bot API file_id. Storing it
-would make every website download fail with 'Invalid file identifier'.
+would not be a Bot API file_id and must not be stored as one.
 
-Backfilled movies are accessed via the Telegram deep link (Watch on Telegram).
-Only posts received after the live webhook is running get a real file_id and
-support the inline "Website Download" button.
+Backfilled movies are accessed via their Telegram deep link. The end-user
+Download on Telegram button uses that post URL; MoviesHub does not need the Bot
+API file_id to proxy or download the media.
 """
 
 from __future__ import annotations

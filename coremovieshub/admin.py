@@ -198,7 +198,7 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "language",
         "has_tmdb",          # Custom boolean indicator
         "has_trailer",       # NEW: shows whether the trailer button will work
-        "has_download",      # Rights-approved website download availability
+        "has_download",      # Rights-approved Telegram post handoff availability
         "download_authorized",
         "slug",
         "content_type",
@@ -336,9 +336,9 @@ class TelegramMovieAdmin(admin.ModelAdmin):
             ).exclude(trailer_key="").exists()
         return False
 
-    @admin.display(boolean=True, description="Approved download")
+    @admin.display(boolean=True, description="Telegram handoff")
     def has_download(self, obj):
-        """Only report website downloads when permission and delivery are configured."""
+        """Only report Telegram handoffs when rights and a post destination are configured."""
         return obj.has_download
 
 

@@ -52,7 +52,7 @@ class TelegramMovieUploadForm(forms.ModelForm):
     movie_file = forms.FileField(
         label="Video File",
         required=True,
-        help_text="Direct MoviesHub upload limit: 2 GB. This does not limit Telegram-backed website downloads.",
+        help_text="MoviesHub upload limit: 2 GB per upload. Existing Telegram-hosted files are opened directly in Telegram and are not transferred through MoviesHub.",
     )
 
     class Meta:
@@ -367,9 +367,9 @@ class TelegramMovieEditForm(forms.ModelForm):
 
 class DownloadRightsReviewForm(forms.Form):
     DECISION_CHOICES = (
-        ("approve", "Approve website distribution"),
+        ("approve", "Approve Telegram channel distribution"),
         ("pending", "Keep pending / request more evidence"),
-        ("reject", "Reject website distribution"),
+        ("reject", "Reject Telegram channel distribution"),
     )
 
     decision = forms.ChoiceField(
@@ -391,7 +391,7 @@ class DownloadRightsReviewForm(forms.Form):
     )
     distribution_scope = forms.CharField(
         required=False, max_length=300,
-        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. Worldwide website downloads; English audio only"}),
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. Official Telegram channel distribution; worldwide; English audio only"}),
         label="Distribution scope",
     )
     valid_until = forms.DateField(
@@ -412,7 +412,13 @@ class DownloadRightsReviewForm(forms.Form):
         if decision == "approve":
             for field, label in (("rights_basis", "legal basis"), ("evidence_reference", "evidence reference URL"), ("distribution_scope", "distribution scope")):
                 if not cleaned.get(field):
-                    self.add_error(field, f"Enter the {label} before approving downloads.")
+                    self.add_error(field, f"Enter the {label} before approving Telegram distribution.")
+            scope = (cleaned.get("distribution_scope") or "").strip().lower()
+            if scope and "telegram" not in scope:
+                self.add_error(
+                    "distribution_scope",
+                    "Explicitly state that the permission covers Telegram channel distribution and include any territory or format limits.",
+                )
             valid_until = cleaned.get("valid_until")
             if valid_until and valid_until < timezone.localdate():
                 self.add_error("valid_until", "The permission expiry date cannot be in the past.")

@@ -103,7 +103,7 @@
             </div>
             <div class="col-md-2">
               <label class="form-label small" for="bulkScope">Distribution scope</label>
-              <input class="form-control form-control-sm" type="text" id="bulkScope" name="distribution_scope" maxlength="300" placeholder="e.g. worldwide website downloads">
+              <input class="form-control form-control-sm" type="text" id="bulkScope" name="distribution_scope" maxlength="300" placeholder="e.g. Telegram channel distribution; worldwide; English audio only">
             </div>
             <div class="col-md-2">
               <label class="form-label small" for="bulkValidUntil">Permission valid until</label>
@@ -376,7 +376,7 @@
           }
         }
         const prompt = decision === "approve"
-          ? `Approve website distribution for ${count.toLocaleString()} selected title(s)? Confirm that authentic rights evidence and the stated downloadable-distribution scope cover EVERY selected title.`
+          ? `Approve Telegram channel distribution for ${count.toLocaleString()} selected title(s)? Confirm that authentic rights evidence and the stated Telegram scope cover EVERY selected title.`
           : `Apply this rights-review decision to ${count.toLocaleString()} selected title(s)?`;
         if (!window.confirm(prompt)) event.preventDefault();
       });

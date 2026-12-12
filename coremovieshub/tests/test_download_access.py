@@ -1,8 +1,7 @@
-from unittest.mock import Mock, patch
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -15,7 +14,7 @@ from coremovieshub.models import (
 )
 
 
-JOB_ID = "de305d54-75b4-431b-adb2-eb6b9e546014"
+LEGACY_JOB_ID = UUID("de305d54-75b4-431b-adb2-eb6b9e546014")
 
 
 class MovieDownloadAccessTests(TestCase):
@@ -33,12 +32,14 @@ class MovieDownloadAccessTests(TestCase):
         self.movie = TelegramMovie.objects.create(
             title="Example Movie",
             channel=self.channel,
+            telegram_message_id=42,
+            telegram_message_link="https://t.me/c/1234567890/42",
             telegram_file_id="authorized-source-file-id",
             download_authorized=True,
             download_rights_basis="permission",
             download_rights_status="approved",
             download_rights_reference="https://rights.example.test/permission",
-            download_rights_scope="Worldwide direct website downloads",
+            download_rights_scope="Worldwide Telegram channel distribution",
             download_rights_reviewed_by=self.user,
             download_rights_reviewed_at=timezone.now(),
         )
@@ -54,8 +55,9 @@ class MovieDownloadAccessTests(TestCase):
         response = self.client.get(reverse("movie_detail", args=[self.movie.pk]))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Download from MoviesHub")
-        self.assertNotContains(response, "Open Telegram to download")
+        self.assertContains(response, "Download on Telegram")
+        self.assertNotContains(response, "Download in Background")
+        self.assertNotContains(response, "Download from MoviesHub")
         self.assertNotContains(response, "Verify Telegram to unlock")
         self.assertNotContains(response, "Verify Telegram access")
 
@@ -64,6 +66,116 @@ class MovieDownloadAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Sign in to download")
+
+    def test_download_click_redirects_to_the_original_telegram_post(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse("download_movie", args=[self.movie.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "https://t.me/c/1234567890/42")
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.downloads, 1)  # click-through count, not a confirmed file transfer
+
+    def test_download_click_does_not_need_a_bot_file_id(self):
+        self.movie.telegram_file_id = ""
+        self.movie.telegram_file_parts = []
+        self.movie.save(update_fields=["telegram_file_id", "telegram_file_parts"])
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse("download_movie", args=[self.movie.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "https://t.me/c/1234567890/42")
+
+    def test_legacy_website_download_endpoint_also_redirects_to_telegram(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("website_download", args=[self.movie.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "https://t.me/c/1234567890/42")
+
+    def test_untrusted_stored_url_uses_a_derived_telegram_channel_link(self):
+        self.movie.telegram_message_link = "https://attacker.example/download"
+        self.movie.save(update_fields=["telegram_message_link"])
+
+        self.assertEqual(
+            self.movie.get_telegram_message_url(),
+            "https://t.me/c/1234567890/42",
+        )
+
+    def test_unapproved_title_cannot_redirect_to_telegram(self):
+        self.movie.download_authorized = False
+        self.movie.download_rights_basis = ""
+        self.movie.save(update_fields=["download_authorized", "download_rights_basis"])
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse("download_movie", args=[self.movie.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("movie_detail", args=[self.movie.pk]), response.url)
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.downloads, 0)
+
+    def test_website_only_scope_cannot_be_used_to_open_telegram(self):
+        self.movie.download_rights_scope = "Worldwide website downloads only"
+        self.movie.save(update_fields=["download_rights_scope"])
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse("download_movie", args=[self.movie.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("movie_detail", args=[self.movie.pk]), response.url)
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.downloads, 0)
+
+    def test_title_without_a_telegram_post_cannot_redirect(self):
+        self.movie.telegram_message_id = None
+        self.movie.telegram_message_link = ""
+        self.movie.save(update_fields=["telegram_message_id", "telegram_message_link"])
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse("download_movie", args=[self.movie.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("movie_detail", args=[self.movie.pk]), response.url)
+
+    def test_download_button_is_hidden_when_distribution_rights_are_not_verified(self):
+        self.movie.download_authorized = False
+        self.movie.save(update_fields=["download_authorized"])
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("movie_detail", args=[self.movie.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Download on Telegram")
+        self.assertContains(response, "Telegram download links remain disabled")
+
+    def test_download_queue_cannot_be_started_with_get(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("download_movie", args=[self.movie.pk]))
+        self.assertEqual(response.status_code, 405)
+
+    def test_legacy_progress_and_file_urls_redirect_to_telegram_without_streaming(self):
+        self.client.force_login(self.user)
+
+        progress = self.client.get(
+            reverse("download_job_progress", args=[self.movie.pk, LEGACY_JOB_ID])
+        )
+        file_response = self.client.get(
+            reverse("download_job_file", args=[self.movie.pk, LEGACY_JOB_ID])
+        )
+        status_response = self.client.get(
+            reverse("download_job_status", args=[LEGACY_JOB_ID])
+        )
+
+        self.assertEqual(progress.status_code, 302)
+        self.assertEqual(progress.url, "https://t.me/c/1234567890/42")
+        self.assertEqual(file_response.status_code, 302)
+        self.assertEqual(file_response.url, "https://t.me/c/1234567890/42")
+        self.assertEqual(status_response.status_code, 410)
+        self.assertEqual(status_response.json()["error"], "website_downloads_disabled")
 
     def test_guests_can_browse_catalogue_and_search(self):
         catalogue = self.client.get(reverse("video_list"))
@@ -93,71 +205,6 @@ class MovieDownloadAccessTests(TestCase):
 
         self.assertContains(catalogue, self.movie.title)
         self.assertContains(search, self.movie.title)
-
-    def test_download_queue_cannot_be_started_with_get(self):
-        self.client.force_login(self.user)
-        response = self.client.get(reverse("download_movie", args=[self.movie.pk]))
-        self.assertEqual(response.status_code, 405)
-
-    def test_direct_stream_endpoint_rejects_titles_without_distribution_rights(self):
-        self.movie.download_authorized = False
-        self.movie.download_rights_basis = ""
-        self.movie.save(update_fields=["download_authorized", "download_rights_basis"])
-        self.client.force_login(self.user)
-
-        response = self.client.get(reverse("website_download", args=[self.movie.pk]))
-
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("movie_detail", args=[self.movie.pk]), response.url)
-
-    @override_settings(
-        TELEGRAM_LOCAL_API_ENABLED=True,
-        TELEGRAM_DOWNLOAD_GATEWAY_ENABLED=True,
-        TELEGRAM_DOWNLOAD_GATEWAY_URL="http://telegram-gateway.internal",
-        TELEGRAM_DOWNLOAD_GATEWAY_TOKEN="test-gateway-token",
-    )
-    @patch("coremovieshub.views.movies.requests.post")
-    def test_signed_in_user_can_queue_download_without_channel_membership(self, mock_post):
-        MembershipVerification.objects.create(
-            user=self.user,
-            account_created_from_telegram=True,
-            membership_status=False,
-        )
-        queued = Mock()
-        queued.status_code = 202
-        queued.content = b'{"job_id":"' + JOB_ID.encode("ascii") + b'"}'
-        queued.json.return_value = {"job_id": JOB_ID}
-        mock_post.return_value = queued
-        self.client.force_login(self.user)
-
-        response = self.client.post(reverse("download_movie", args=[self.movie.pk]))
-
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("download_job_progress", args=[self.movie.pk, UUID(JOB_ID)]), response.url)
-        mock_post.assert_called_once()
-
-        progress_response = self.client.get(response.url)
-        self.assertEqual(progress_response.status_code, 200)
-        self.assertContains(progress_response, "preparing this approved file")
-
-    @override_settings(
-        TELEGRAM_LOCAL_API_ENABLED=True,
-        TELEGRAM_DOWNLOAD_GATEWAY_ENABLED=True,
-        TELEGRAM_DOWNLOAD_GATEWAY_URL="http://telegram-gateway.internal",
-        TELEGRAM_DOWNLOAD_GATEWAY_TOKEN="test-gateway-token",
-    )
-    @patch("coremovieshub.views.movies.requests.post")
-    def test_title_without_rights_approval_cannot_be_queued(self, mock_post):
-        self.movie.download_authorized = False
-        self.movie.download_rights_basis = ""
-        self.movie.save(update_fields=["download_authorized", "download_rights_basis"])
-        self.client.force_login(self.user)
-
-        response = self.client.post(reverse("download_movie", args=[self.movie.pk]))
-
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("movie_detail", args=[self.movie.pk]), response.url)
-        mock_post.assert_not_called()
 
     def test_user_can_update_personal_library_and_view_own_entries(self):
         self.client.force_login(self.user)
@@ -192,4 +239,3 @@ class MovieDownloadAccessTests(TestCase):
 
         recommendations = get_personalized_recommendations(self.user)
         self.assertNotIn(self.movie, recommendations)
-

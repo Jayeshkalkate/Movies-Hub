@@ -8,6 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from coremovieshub.forms import DownloadRightsReviewForm
 from coremovieshub.models import (
     Category, DownloadRightsReviewAudit, TelegramChannel, TelegramMovie,
 )
@@ -22,7 +23,7 @@ class DownloadRightsReviewTests(TestCase):
         self.movie = TelegramMovie.objects.create(title="Rights Review Example", channel=self.channel, telegram_file_id="file-id")
         self.client.force_login(self.staff)
 
-    def test_new_titles_are_not_auto_approved_for_website_downloads(self):
+    def test_new_titles_are_not_auto_approved_for_telegram_distribution(self):
         # This also covers titles created by the Telegram ingestion path because
         # it creates TelegramMovie records without setting rights fields.
         movie = TelegramMovie.objects.create(
@@ -38,7 +39,7 @@ class DownloadRightsReviewTests(TestCase):
     def test_dashboard_shows_rights_review_queue(self):
         response = self.client.get(reverse("admin_dashboard"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Website Download Rights")
+        self.assertContains(response, "Telegram Distribution Rights")
         self.assertContains(response, self.movie.title)
 
     def test_manage_movies_shows_status_and_review_action(self):
@@ -53,7 +54,7 @@ class DownloadRightsReviewTests(TestCase):
             "decision": "approve",
             "rights_basis": "permission",
             "evidence_reference": "https://rights.example.test/permission-123",
-            "distribution_scope": "Worldwide direct website downloads",
+            "distribution_scope": "Worldwide Telegram channel distribution",
             "valid_until": (timezone.localdate() + timedelta(days=90)).isoformat(),
             "reviewer_notes": "Checked signed permission for online downloadable distribution.",
         })
@@ -69,6 +70,16 @@ class DownloadRightsReviewTests(TestCase):
         self.assertEqual(audit.reviewed_by, self.staff)
         self.assertEqual(audit.evidence_reference, "https://rights.example.test/permission-123")
 
+    def test_approval_scope_must_explicitly_mention_telegram(self):
+        form = DownloadRightsReviewForm({
+            "decision": "approve",
+            "rights_basis": "permission",
+            "evidence_reference": "https://rights.example.test/permission-123",
+            "distribution_scope": "Worldwide digital downloads",
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn("distribution_scope", form.errors)
+
     def test_bulk_approval_applies_only_to_selected_movies_with_evidence(self):
         second_movie = TelegramMovie.objects.create(
             title="Second Rights Review Example",
@@ -80,7 +91,7 @@ class DownloadRightsReviewTests(TestCase):
             "decision": "approve",
             "rights_basis": "permission",
             "evidence_reference": "https://rights.example.test/batch-permission",
-            "distribution_scope": "Worldwide website downloads for the listed titles",
+            "distribution_scope": "Telegram channel distribution worldwide for the listed titles",
             "valid_until": (timezone.localdate() + timedelta(days=90)).isoformat(),
             "reviewer_notes": "Evidence reviewed for each selected title.",
         })
@@ -248,7 +259,7 @@ class DownloadRightsReviewTests(TestCase):
         self.movie.download_rights_status = "approved"
         self.movie.download_rights_basis = "permission"
         self.movie.download_rights_reference = "https://rights.example.test/permission-123"
-        self.movie.download_rights_scope = "Worldwide direct website downloads"
+        self.movie.download_rights_scope = "Worldwide Telegram channel distribution"
         self.movie.download_rights_valid_until = timezone.localdate() - timedelta(days=1)
         self.movie.save()
         self.assertFalse(self.movie.download_rights_verified)

@@ -26,7 +26,7 @@ SceneSeek: https://sceneseek-web.onrender.com/
 ## Main features
 
 - MoviesHub website registration, username/password login and profile management.
-- Telegram is used only for authorized content ingestion and bot operations; visitors do not need Telegram verification or Telegram sign-in.
+- Telegram supports administrator-authorized content ingestion and delivery handoff for rights-approved titles. Visitors use their MoviesHub account; Telegram sign-in is not required to browse the website.
 - Existing movie watchlists, plus new 1–10 community ratings.
 - User-specific recommendations based on genres, categories, content types,
   language preferences, watchlists and highly rated titles.
@@ -39,7 +39,7 @@ SceneSeek: https://sceneseek-web.onrender.com/
   `/digest_unsubscribe`.
 - Dynamic `/sitemap.xml` and `/robots.txt`.
 - Optional Sentry error monitoring.
-- Background website downloads for authorized Telegram channel files through the official Local Bot API server, with a private queue, persistent cache, bounded streaming, HTTP byte-range support and ordered binary-part assembly for multi-gigabyte titles. See `TELEGRAM_WEBSITE_DOWNLOADS.md`.
+- Telegram post handoff for approved titles. Telegram handles the actual file delivery and its file-size/account limits; the website only records the click-through. See `TELEGRAM_REDIRECT_DOWNLOADS.md`.
 - GitHub Actions CI and Docker / Docker Compose support.
 
 ## Local development
@@ -73,7 +73,7 @@ python manage.py runserver
 
 ## MoviesHub account access
 
-Visitors register and sign in with their MoviesHub website account. Telegram channel membership checks, Telegram Login Widget sign-in, verification links, and join-gates have been removed. The Telegram bot remains for administrator-authorized content ingestion and discovery features only.
+Visitors register and sign in with their MoviesHub website account. Telegram channel membership checks, Telegram Login Widget sign-in, verification links, and join-gates have been removed. The Telegram bot remains available for administrator-authorized ingestion and discovery, while approved Download buttons open the corresponding Telegram post. Telegram channel access is enforced by Telegram itself.
 
 ## Telegram weekly digest
 

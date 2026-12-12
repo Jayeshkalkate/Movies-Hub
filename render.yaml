@@ -46,8 +46,8 @@ services:
         value: gemini-flash-latest
       - key: GUNICORN_TIMEOUT
         value: "5700"
-      # Private Local Bot API service is deployed separately. Keep local mode
-      # disabled until the one-time hosted Bot API logOut migration is done.
+      # Enable only when a separate Local Bot API service is configured for
+      # bot operations. End-user downloads are redirected to Telegram posts.
       - key: TELEGRAM_LOCAL_API_ENABLED
         value: "false"
       - key: TELEGRAM_INLINE_WORKER
