@@ -164,89 +164,42 @@ class TMDBMovieAdmin(admin.ModelAdmin):
 # =====================================================
 
 def autofill_missing_movie_metadata(modeladmin, request, queryset):
-    """Fill only missing factual fields from configured catalogues and source text.
-
-    Existing admin-entered values are never overwritten. Fields without a
-    trustworthy provider/source value remain empty rather than being guessed.
-    """
+    """Enrich selected records; use the management command for the whole catalogue."""
     from metadata.manager import get_manager
-    from django.utils.dateparse import parse_date
+    from coremovieshub.services.metadata_enrichment import enrich_movie_record
 
-    manager = get_manager()
-    updated = 0
-    failed = 0
-    for movie in queryset.iterator():
-        source_text = "\n".join(filter(None, [
-            movie.title, str(movie.year or ""), movie.description,
-            movie.download_filename, movie.quality, movie.language,
-        ]))
+    try:
+        manager = get_manager()
+    except Exception as exc:
+        modeladmin.message_user(
+            request,
+            f"Metadata providers could not be initialized ({type(exc).__name__}). Check TMDB_API_KEY.",
+            level=messages.ERROR,
+        )
+        return
+
+    updated = failed = 0
+    for movie in queryset.select_related("channel__category", "category").iterator(chunk_size=25):
         try:
-            data = manager._sync_process(source_text, filename=movie.download_filename or None)
+            changed = enrich_movie_record(movie, manager, fetch_trailer=True)
+            if changed:
+                updated += 1
+            else:
+                failed += 1
         except Exception:
             failed += 1
-            continue
-        if not data:
-            failed += 1
-            continue
-
-        changed = []
-        mapping = {
-            "year": "year", "quality": "quality", "poster": "poster",
-            "backdrop": "banner", "overview": "overview",
-            "runtime": "duration", "rating": "rating",
-            "external_id": "tmdb_id", "season": "season",
-            "episode": "episode", "trailer_url": "trailer_url",
-        }
-        for source, target in mapping.items():
-            value = data.get(source)
-            current = getattr(movie, target)
-            if current in (None, "", 0) and value not in (None, "", 0):
-                if target in {"year", "duration", "tmdb_id", "season", "episode"}:
-                    try: value = int(value)
-                    except (TypeError, ValueError): continue
-                if target == "rating":
-                    try: value = float(value)
-                    except (TypeError, ValueError): continue
-                setattr(movie, target, value)
-                changed.append(target)
-
-        release_date = data.get("release_date")
-        if not movie.release_date and release_date:
-            parsed = parse_date(str(release_date))
-            if parsed:
-                movie.release_date = parsed
-                changed.append("release_date")
-
-        languages = data.get("languages") or []
-        if not movie.language and languages:
-            movie.language = ", ".join(str(item) for item in languages)[:50]
-            changed.append("language")
-        genres = data.get("genres") or []
-        if not movie.genres and genres:
-            if isinstance(genres, str): genres = [genres]
-            movie.genres = ", ".join(str(item) for item in genres)[:500]
-            changed.append("genres")
-        tags = data.get("tags") or []
-        if not movie.tags and tags:
-            if isinstance(tags, str): tags = [tags]
-            movie.tags = ", ".join(str(item) for item in tags)[:500]
-            changed.append("tags")
-
-        detected_type = str(data.get("content_type") or "").lower()
-        if detected_type in {"movie", "series", "anime", "documentary", "tvshow"} and movie.content_type == "movie" and detected_type != "movie":
-            movie.content_type = detected_type
-            changed.append("content_type")
-
-        if changed:
-            movie.save(update_fields=list(dict.fromkeys(changed + ["updated_at"])))
-            updated += 1
 
     modeladmin.message_user(
         request,
-        f"Metadata enrichment finished: {updated} title(s) updated; {failed} title(s) had no reliable match or lookup failed. Existing values were preserved.",
+        f"Selected-record enrichment finished: {updated} record(s) updated; "
+        f"{failed} record(s) had no verified additions or could not be processed. "
+        "Existing values were preserved. To process every incomplete record, "
+        "run `python manage.py enrich_movie_metadata` from the Render Shell.",
         level=messages.SUCCESS if updated else messages.WARNING,
     )
-autofill_missing_movie_metadata.short_description = "Auto-fill missing metadata (catalogue lookup)"
+
+
+autofill_missing_movie_metadata.short_description = "Auto-fill missing metadata (selected records)"
 
 
 @admin.register(TelegramMovie)

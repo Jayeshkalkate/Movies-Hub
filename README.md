@@ -246,3 +246,12 @@ python manage.py migrate --noinput
 ```
 
 The homepage Featured on MoviesHub section prefers titles explicitly marked as featured and automatically fills any remaining spaces from available catalogue titles, prioritizing views, rating, and recency. No extra cron job or API key is required.
+
+## Enrich metadata on existing content
+
+To fill missing fields on existing movie/series records, see
+[`ENRICH_EXISTING_CONTENT.md`](ENRICH_EXISTING_CONTENT.md). The bulk command is
+`python manage.py enrich_movie_metadata`; run it from the deployed Render web
+service Shell after checking the dry-run output. It preserves existing values
+and only fills fields supported by the configured catalogues, upload captions,
+filenames, or stored Telegram file-size data.

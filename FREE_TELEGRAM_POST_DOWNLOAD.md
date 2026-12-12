@@ -39,13 +39,26 @@ browser does not support native sharing, MoviesHub displays fallback links for
 WhatsApp, Telegram, Facebook, X, email, and copying the MoviesHub page URL.
 Invitations always share the MoviesHub page URL, never the Telegram source URL.
 
-For existing records, select one or more titles in Django Admin and run
-**Auto-fill missing metadata (catalogue lookup)** from the Actions menu. The
-operation searches the configured metadata catalogues using the title, year,
-caption/description, and filename. It fills only fields for which a catalogue
-returns reliable data and preserves all values already entered by an admin.
-New Telegram channel posts continue to use the existing automatic metadata
-pipeline during ingestion. Some fields (for example editorial availability
-status, homepage featuring, or file-specific source identifiers) cannot be
-reliably inferred from public catalogues and remain admin-controlled. MoviesHub
-does not invent values when a provider has no reliable match.
+For existing records, the Django Admin action **Auto-fill missing metadata
+(selected records)** remains available. To process the entire catalogue without
+selecting each page, run the bulk command from the Render web-service Shell:
+
+```bash
+python manage.py enrich_movie_metadata --dry-run --skip-trailers
+python manage.py enrich_movie_metadata
+```
+
+The command checks all incomplete records by default, searches the configured
+metadata catalogues using the upload caption/description, filename and title,
+and fills only missing values. Existing admin-entered values are preserved.
+It can populate release date/year, synopsis, poster/backdrop, rating, duration,
+genres, language, quality, content type, category, tags, TMDB ID and a trailer
+when the configured sources provide reliable data. It also derives file size
+from Telegram byte counts already stored on the record. See
+`ENRICH_EXISTING_CONTENT.md` for batch options and limitations.
+
+New Telegram channel posts continue to use the existing metadata pipeline
+during ingestion. Editorial choices (such as homepage featuring) and
+source-specific facts that are not available in the database or provider
+catalogues remain unchanged. MoviesHub does not invent values when a provider
+has no reliable match.
