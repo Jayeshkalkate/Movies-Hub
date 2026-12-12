@@ -3,6 +3,7 @@
 import requests
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from coremovieshub.services.telegram_api import method_url
 
 
 class Command(BaseCommand):
@@ -15,7 +16,7 @@ class Command(BaseCommand):
             raise CommandError("TELEGRAM_SECRET is not configured.")
 
         webhook_url = f"{settings.BASE_URL.rstrip('/')}/webhook/"
-        url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/setWebhook"
+        url = method_url("setWebhook")
         try:
             response = requests.post(
                 url,

@@ -194,6 +194,34 @@
               </div>
             </div>
 
+            <!-- ========== Large Telegram source parts ========== -->
+            <h5 class="fw-bold mt-4 mb-3">
+              <i class="bi bi-files"></i> Telegram source file parts
+            </h5>
+            <div class="mb-3">
+              <label for="{{ form.download_filename.id_for_label }}" class="form-label fw-semibold">
+                Final download filename (optional)
+              </label>
+              {{ form.download_filename }}
+              {{ form.download_filename.errors }}
+              <div class="form-text text-muted small">Set the correct extension for merged parts, for example <code>Movie Name.mkv</code>.
+                {{ form.download_filename.help_text }}</div>
+            </div>
+            <div class="mb-3">
+              <label for="{{ form.telegram_file_parts_text.id_for_label }}" class="form-label fw-semibold">
+                Ordered Telegram file IDs
+              </label>
+              {% if movie.telegram_file_id %}
+                <p class="form-text">Primary file ID currently attached to this title: <code>{{ movie.telegram_file_id }}</code></p>
+              {% endif %}
+              {{ form.telegram_file_parts_text }}
+              {{ form.telegram_file_parts_text.errors }}
+              {% if form.telegram_file_parts_text.help_text %}<div class="form-text text-muted small">{{ form.telegram_file_parts_text.help_text }}</div>{% endif %}
+              <div class="form-text text-muted small">
+                For files larger than Telegram's per-file source limit, upload binary-split pieces to the channel, copy each part's file ID from its MoviesHub admin record, then list all IDs here in their exact original order.
+              </div>
+            </div>
+
             <!-- ========== Buttons ========== -->
             <div class="d-flex justify-content-between align-items-center mt-5 pt-3 border-top">
               <a href="{% url 'movie_management' %}" class="btn btn-outline-secondary px-4">

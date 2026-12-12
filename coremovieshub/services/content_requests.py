@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from coremovieshub.models import MembershipVerification, ContentRequest
+from .telegram_api import method_url
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ def notify_content_requester(content_request: ContentRequest) -> dict:
             telegram_id = (getattr(verification, "telegram_id", "") or "").strip()
             if telegram_id:
                 response = requests.post(
-                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    method_url("sendMessage", token=token),
                     json={"chat_id": telegram_id, "text": message, "disable_web_page_preview": False},
                     timeout=8,
                 )

@@ -12,6 +12,7 @@ import time
 
 import requests
 from django.conf import settings
+from .telegram_api import method_url
 
 logger = logging.getLogger(__name__)
 
@@ -29,12 +30,11 @@ def ensure_webhook() -> None:
         return
 
     url = f"{settings.BASE_URL.rstrip('/')}/webhook/"
-    base = f"https://api.telegram.org/bot{token}"
 
     for attempt in range(1, 4):
         try:
             result = requests.post(
-                f"{base}/setWebhook",
+                method_url("setWebhook", token=token),
                 json={
                     "url": url,
                     "secret_token": secret,
@@ -43,7 +43,7 @@ def ensure_webhook() -> None:
                 },
                 timeout=(5, 15),
             ).json()
-            info = requests.get(f"{base}/getWebhookInfo", timeout=(5, 15)).json().get("result", {})
+            info = requests.get(method_url("getWebhookInfo", token=token), timeout=(5, 15)).json().get("result", {})
             logger.info(
                 "Telegram webhook ok=%s url=%s pending=%s last_error=%s allowed=%s",
                 result.get("ok"), info.get("url"), info.get("pending_update_count"),

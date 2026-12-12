@@ -253,7 +253,7 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         ("Telegram source", {
             "fields": (
                 "telegram_message_id", "telegram_message_link",
-                "telegram_file_id", "file_size", "file_size_bytes",
+                "telegram_file_id", "telegram_file_parts", "download_filename", "file_size", "file_size_bytes",
             )
         }),
         ("TMDB", {
@@ -289,9 +289,8 @@ class TelegramMovieAdmin(admin.ModelAdmin):
     @admin.display(boolean=True, description="Download")
     def has_download(self, obj):
         """
-        True when either the Telegram post link exists, or the movie has
-        a bot file_id small enough to relay through the website.
-        Mirrors the `download_available` flag used by movie_detail.html.
+        True when a Telegram post link exists or the website can retrieve
+        the Telegram file through the configured Bot API download path.
         """
         if obj.telegram_message_link:
             return True

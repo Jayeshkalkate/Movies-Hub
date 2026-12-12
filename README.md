@@ -38,6 +38,7 @@ SceneSeek: https://sceneseek-web.onrender.com/
   `/digest_unsubscribe`.
 - Dynamic `/sitemap.xml` and `/robots.txt`.
 - Optional Sentry error monitoring.
+- Background website downloads for authorized Telegram channel files through the official Local Bot API server, with a private queue, persistent cache, bounded streaming, HTTP byte-range support and ordered binary-part assembly for multi-gigabyte titles. See `TELEGRAM_WEBSITE_DOWNLOADS.md`.
 - GitHub Actions CI and Docker / Docker Compose support.
 
 ## Local development
@@ -83,6 +84,11 @@ See [TELEGRAM_AUTO_ACCOUNT_SETUP.md](TELEGRAM_AUTO_ACCOUNT_SETUP.md) for the
 one-time Telegram setup, deployment steps, data fields and existing-member
 limitations. Telegram does not disclose members' phone numbers or email
 addresses through these flows.
+
+See [TELEGRAM_WEBSITE_DOWNLOADS.md](TELEGRAM_WEBSITE_DOWNLOADS.md) for the
+Local Bot API private-service deployment, one-time bot migration, large-file
+download architecture, persistent-disk requirements and Telegram's per-file
+source upload limits.
 
 ## Telegram weekly digest
 

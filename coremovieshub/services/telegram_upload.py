@@ -16,6 +16,7 @@ from datetime import datetime
 
 from django.conf import settings
 from telegram import Bot, Message
+from .telegram_api import bot_client_kwargs
 
 from coremovieshub.utils.log_sanitizer import sanitize_external_error
 from telegram.error import (
@@ -44,7 +45,7 @@ def get_bot() -> Bot:
     """Get or create the Telegram Bot instance."""
     global _bot
     if _bot is None:
-        _bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
+        _bot = Bot(token=settings.TELEGRAM_BOT_TOKEN, **bot_client_kwargs())
     return _bot
 
 

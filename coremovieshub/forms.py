@@ -1,5 +1,6 @@
 from django.contrib.auth.forms import UserCreationForm, UserChangeForm
 from django import forms
+import os
 
 from .models import (
     CustomUser,
@@ -50,7 +51,7 @@ class TelegramMovieUploadForm(forms.ModelForm):
     movie_file = forms.FileField(
         label="Video File",
         required=True,
-        help_text="Upload MP4, MKV, AVI, MOV or WEBM video file (max 2GB).",
+        help_text="Direct MoviesHub upload limit: 2 GB. This does not limit Telegram-backed website downloads.",
     )
 
     class Meta:
@@ -193,6 +194,18 @@ class TelegramMovieUploadForm(forms.ModelForm):
 
 
 class TelegramMovieEditForm(forms.ModelForm):
+    telegram_file_parts_text = forms.CharField(
+        required=False,
+        label="Telegram source file IDs (ordered parts)",
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 6, "spellcheck": "false"}),
+        help_text=(
+            "Enter every Bot API file_id in exact playback order, one per line. "
+            "Use binary-split parts of the same original file, in exact order. "
+            "The first ID becomes the primary Telegram file. Leave blank to use "
+            "the existing primary file only. Up to 50 parts are accepted. For "
+            "multiple parts, set the original output filename and extension below."
+        ),
+    )
 
     class Meta:
         model = TelegramMovie
@@ -215,6 +228,7 @@ class TelegramMovieEditForm(forms.ModelForm):
             "tags",
             "is_featured",
             "status",
+            "download_filename",
         ]
 
         widgets = {
@@ -275,7 +289,60 @@ class TelegramMovieEditForm(forms.ModelForm):
             "status": forms.Select(
                 attrs={"class": "form-select"}
             ),
+            "download_filename": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "Film.mkv"}
+            ),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            stored_parts = getattr(self.instance, "telegram_file_parts", None)
+            if isinstance(stored_parts, list) and stored_parts:
+                initial_parts = stored_parts
+            elif self.instance.telegram_file_id:
+                initial_parts = [self.instance.telegram_file_id]
+            else:
+                initial_parts = []
+            self.fields["telegram_file_parts_text"].initial = "\n".join(str(value) for value in initial_parts)
+
+    def clean_telegram_file_parts_text(self):
+        raw = self.cleaned_data.get("telegram_file_parts_text", "") or ""
+        parts = [line.strip() for line in raw.splitlines() if line.strip()]
+        if len(parts) > 50:
+            raise forms.ValidationError("A title can contain at most 50 Telegram file parts.")
+        if any(len(part) > 4096 or any(char.isspace() for char in part) for part in parts):
+            raise forms.ValidationError("Each Telegram file_id must be a single value of at most 4096 characters.")
+        if len(parts) != len(set(parts)):
+            raise forms.ValidationError("Duplicate Telegram file IDs are not allowed.")
+        return parts
+
+    def save(self, commit=True):
+        movie = super().save(commit=False)
+        ordered_parts = self.cleaned_data.get("telegram_file_parts_text", [])
+        movie.telegram_file_parts = ordered_parts
+        if ordered_parts:
+            movie.telegram_file_id = ordered_parts[0]
+        if commit:
+            movie.save()
+            self.save_m2m()
+        return movie
+
+    def clean(self):
+        cleaned = super().clean()
+        parts = cleaned.get("telegram_file_parts_text") or []
+        output_name = (cleaned.get("download_filename") or "").strip()
+        if len(parts) > 1 and not output_name:
+            self.add_error(
+                "download_filename",
+                "Set the original output filename and extension when combining multiple binary parts.",
+            )
+        if output_name:
+            if "/" in output_name or "\\" in output_name or output_name in {".", ".."}:
+                self.add_error("download_filename", "Enter a filename only, without a folder path.")
+            elif not os.path.splitext(output_name)[1]:
+                self.add_error("download_filename", "Include the original file extension, for example Movie.mkv.")
+        return cleaned
 
     def clean_rating(self):
         rating = self.cleaned_data.get("rating")

@@ -299,17 +299,40 @@ else:
 # ============================================================
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
-# Telegram Bot API endpoint. The hosted Telegram Bot API has a 20 MB
-# download limit. For larger authorized files, point this at a self-hosted
-# local Bot API server and explicitly enable it.
-TELEGRAM_API_BASE_URL = os.getenv(
-    "TELEGRAM_API_BASE_URL", "https://api.telegram.org"
-).rstrip("/")
+# Telegram Bot API configuration. In local mode the Bot API returns absolute
+# paths on the Bot API server's own filesystem, so large-file downloads are
+# streamed through a private file gateway that shares that filesystem.
 TELEGRAM_LOCAL_API_ENABLED = (
     os.getenv("TELEGRAM_LOCAL_API_ENABLED", "false").strip().lower() == "true"
 )
-if TELEGRAM_LOCAL_API_ENABLED and not TELEGRAM_API_BASE_URL:
-    raise ValueError("TELEGRAM_API_BASE_URL is required when local Bot API is enabled.")
+TELEGRAM_API_HOST = os.getenv("TELEGRAM_API_HOST", "").strip()
+TELEGRAM_API_BASE_URL = os.getenv("TELEGRAM_API_BASE_URL", "").strip().rstrip("/")
+if TELEGRAM_LOCAL_API_ENABLED:
+    if not TELEGRAM_API_BASE_URL and TELEGRAM_API_HOST:
+        TELEGRAM_API_BASE_URL = f"http://{TELEGRAM_API_HOST}:8081"
+    if not TELEGRAM_API_BASE_URL:
+        raise ValueError(
+            "TELEGRAM_API_HOST or TELEGRAM_API_BASE_URL must point to the private "
+            "Local Bot API service when TELEGRAM_LOCAL_API_ENABLED=true."
+        )
+else:
+    TELEGRAM_API_BASE_URL = TELEGRAM_API_BASE_URL or "https://api.telegram.org"
+
+TELEGRAM_DOWNLOAD_GATEWAY_HOST = os.getenv("TELEGRAM_DOWNLOAD_GATEWAY_HOST", "").strip()
+TELEGRAM_DOWNLOAD_GATEWAY_URL = os.getenv("TELEGRAM_DOWNLOAD_GATEWAY_URL", "").strip().rstrip("/")
+if not TELEGRAM_DOWNLOAD_GATEWAY_URL and TELEGRAM_DOWNLOAD_GATEWAY_HOST:
+    TELEGRAM_DOWNLOAD_GATEWAY_URL = f"http://{TELEGRAM_DOWNLOAD_GATEWAY_HOST}:10000"
+TELEGRAM_DOWNLOAD_GATEWAY_TOKEN = os.getenv("TELEGRAM_DOWNLOAD_GATEWAY_TOKEN", "").strip()
+TELEGRAM_DOWNLOAD_GATEWAY_ENABLED = bool(
+    TELEGRAM_LOCAL_API_ENABLED
+    and TELEGRAM_DOWNLOAD_GATEWAY_URL
+    and TELEGRAM_DOWNLOAD_GATEWAY_TOKEN
+)
+if TELEGRAM_LOCAL_API_ENABLED and not TELEGRAM_DOWNLOAD_GATEWAY_ENABLED:
+    raise ValueError(
+        "TELEGRAM_DOWNLOAD_GATEWAY_HOST/URL and TELEGRAM_DOWNLOAD_GATEWAY_TOKEN "
+        "are required when TELEGRAM_LOCAL_API_ENABLED=true."
+    )
 if not DEBUG and not TELEGRAM_BOT_TOKEN:
     raise ValueError("TELEGRAM_BOT_TOKEN environment variable is required.")
 

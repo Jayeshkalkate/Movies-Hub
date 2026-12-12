@@ -18,6 +18,7 @@ from django.views.decorators.http import require_POST
 from coremovieshub.models import MembershipVerification, UserActivityEvent
 from coremovieshub.services.telegram_accounts import is_member_status, sync_channel_membership
 from coremovieshub.services.user_activity import record_user_activity
+from coremovieshub.services.telegram_api import method_url
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ def _telegram_api(method: str, *, params: dict):
     if not token:
         raise RuntimeError("Telegram bot is not configured")
     response = requests.post(
-        f"https://api.telegram.org/bot{token}/{method}",
+        method_url(method, token=token),
         json=params,
         timeout=(5, 15),
     )

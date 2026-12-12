@@ -3,7 +3,7 @@ services:
     name: movieshub
     runtime: python
     buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput && (python manage.py set_webhook || echo 'set_webhook skipped')
-    startCommand: gunicorn movieshub.wsgi:application
+    startCommand: gunicorn movieshub.wsgi:application --config gunicorn.conf.py
     healthCheckPath: /healthz/
     envVars:
       - key: DATABASE_URL
@@ -44,11 +44,75 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-flash-latest
+      - key: GUNICORN_TIMEOUT
+        value: "5700"
+      # Private Local Bot API service is deployed separately. Keep local mode
+      # disabled until the one-time hosted Bot API logOut migration is done.
+      - key: TELEGRAM_LOCAL_API_ENABLED
+        value: "false"
+      - key: TELEGRAM_API_HOST
+        fromService:
+          name: movieshub-telegram-api
+          type: pserv
+          property: host
+      - key: TELEGRAM_DOWNLOAD_GATEWAY_HOST
+        fromService:
+          name: movieshub-telegram-api
+          type: pserv
+          property: host
+      - key: TELEGRAM_DOWNLOAD_GATEWAY_TOKEN
+        fromService:
+          name: movieshub-telegram-api
+          type: pserv
+          envVarKey: GATEWAY_SHARED_SECRET
       - key: TELEGRAM_INLINE_WORKER
         # A dedicated queue worker is declared below.  Keep the web process
         # from starting a second consumer so channel posts are handled in
         # order and ConversationHandler state is not raced across processes.
         value: "false"
+
+  # Official Telegram Local Bot API server plus a private streaming gateway.
+  # The data disk holds Telegram's local file cache; increase sizeGB if your
+  # channel cache grows. Downloads are not capped at 2 GB by this service.
+  - type: pserv
+    name: movieshub-telegram-api
+    # Before Blueprint sync, add an actual `region: <value>` here matching movieshub.
+    # Example: `region: singapore` ONLY if movieshub is also in Singapore.
+    # Do not copy the placeholder literally; private networking requires same region.
+    runtime: docker
+    # Standard gives the Bot API + gateway 1 CPU / 2 GB RAM for large-file work.
+    plan: standard
+    dockerfilePath: ./telegram-local-api/Dockerfile
+    dockerContext: ./telegram-local-api
+    envVars:
+      - key: TELEGRAM_API_ID
+        sync: false
+      - key: TELEGRAM_API_HASH
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GATEWAY_SHARED_SECRET
+        generateValue: true
+      - key: BOT_API_DATA_DIR
+        value: /var/lib/telegram-bot-api
+      - key: BOT_API_HTTP_PORT
+        value: "8081"
+      - key: PORT
+        value: "10000"
+      - key: MAX_PARALLEL_DOWNLOADS
+        value: "2"
+      - key: MAX_ACTIVE_DOWNLOAD_JOBS
+        value: "30"
+      - key: GET_FILE_TIMEOUT_SECONDS
+        value: "21600"
+      - key: DOWNLOAD_CACHE_TTL_SECONDS
+        value: "86400"
+      - key: CLEANUP_INTERVAL_SECONDS
+        value: "900"
+    disk:
+      name: movieshub-telegram-files
+      mountPath: /var/lib/telegram-bot-api
+      sizeGB: 50
 
   # One worker consumes the database-backed Telegram webhook queue. Keep one
   # instance so ConversationHandler message order/state remains consistent.
@@ -100,6 +164,26 @@ services:
         value: jaymovieshubbot
       - key: TELEGRAM_CHANNEL_URL
         sync: false
+      - key: TELEGRAM_LOCAL_API_ENABLED
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_LOCAL_API_ENABLED
+      - key: TELEGRAM_API_HOST
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_API_HOST
+      - key: TELEGRAM_DOWNLOAD_GATEWAY_HOST
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_DOWNLOAD_GATEWAY_HOST
+      - key: TELEGRAM_DOWNLOAD_GATEWAY_TOKEN
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_DOWNLOAD_GATEWAY_TOKEN
       - key: TMDB_API_KEY
         fromService:
           type: web
@@ -146,6 +230,26 @@ services:
           type: web
           name: movieshub
           envVarKey: TELEGRAM_SECRET
+      - key: TELEGRAM_LOCAL_API_ENABLED
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_LOCAL_API_ENABLED
+      - key: TELEGRAM_API_HOST
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_API_HOST
+      - key: TELEGRAM_DOWNLOAD_GATEWAY_HOST
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_DOWNLOAD_GATEWAY_HOST
+      - key: TELEGRAM_DOWNLOAD_GATEWAY_TOKEN
+        fromService:
+          type: web
+          name: movieshub
+          envVarKey: TELEGRAM_DOWNLOAD_GATEWAY_TOKEN
       - key: TMDB_API_KEY
         fromService:
           type: web

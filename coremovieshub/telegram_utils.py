@@ -4,11 +4,12 @@ import httpx
 from django.conf import settings
 from .models import MembershipVerification
 from .utils.log_sanitizer import sanitize_external_error
+from .services.telegram_api import method_url
 
 logger = logging.getLogger(__name__)
 
 async def check_telegram_membership(user_telegram_id: int, chat_id: int) -> bool:
-    url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/getChatMember"
+    url = method_url("getChatMember")
 
     params = {
         "chat_id": chat_id,

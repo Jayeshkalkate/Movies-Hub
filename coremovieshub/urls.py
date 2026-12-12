@@ -84,10 +84,19 @@ urlpatterns = [
          views.download_movie,
          name="download_movie"),
 
-    # Inline stream from Telegram servers (≤ 20 MB), used by download_movie.
+    # Hosted Bot API fallback for small files and explicit legacy downloads.
     path("website-download/<int:movie_id>/",
          views.website_download,
          name="website_download"),
+    path("download/progress/<int:movie_id>/<uuid:job_id>/",
+         views.download_job_progress,
+         name="download_job_progress"),
+    path("download/status/<uuid:job_id>/",
+         views.download_job_status,
+         name="download_job_status"),
+    path("download/file/<int:movie_id>/<uuid:job_id>/",
+         views.download_job_file,
+         name="download_job_file"),
 
     # ============================================================
     # 5. WATCHLIST

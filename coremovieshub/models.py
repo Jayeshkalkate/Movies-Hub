@@ -1,4 +1,5 @@
 from django.contrib.auth.models import AbstractUser
+from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.utils import timezone
@@ -467,6 +468,23 @@ class TelegramMovie(models.Model):
         null=True,
     )
 
+    telegram_file_parts = models.JSONField(
+        blank=True,
+        default=list,
+        help_text=(
+            "Ordered Telegram Bot API file IDs for this title. Use every part ID "
+            "in binary-split order to reassemble a large source file. Empty means "
+            "use telegram_file_id only."
+        ),
+    )
+
+    download_filename = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Optional output filename including its extension, e.g. Film.mkv.",
+    )
+
     telegram_message_link = models.URLField(
         blank=True,
         null=True,
@@ -645,14 +663,20 @@ class TelegramMovie(models.Model):
             self.slug = slug
         super().save(*args, **kwargs)
 
-    # Telegram's cloud Bot API (getFile) only serves files up to 20 MB.
-    # Larger files are handed off to the original Telegram post instead.
+    # Telegram's hosted Bot API supports getFile downloads up to 20 MB.
+    # The official Local Bot API server removes that download-size limit.
+    # This threshold is only a hosted-API fallback; it is not a MoviesHub
+    # download cap when the private Local Bot API gateway is enabled.
     WEBSITE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024
 
     @property
     def can_download_from_website(self):
-        if self.file_size_bytes is None:
+        if not self.get_telegram_download_file_ids():
             return False
+        if getattr(settings, "TELEGRAM_LOCAL_API_ENABLED", False):
+            return bool(getattr(settings, "TELEGRAM_DOWNLOAD_GATEWAY_ENABLED", False))
+        if self.file_size_bytes is None:
+            return True  # Let Telegram validate unknown-size files at request time.
         return self.file_size_bytes <= self.WEBSITE_DOWNLOAD_MAX_BYTES
 
     # -------------------------------------------------
@@ -663,13 +687,19 @@ class TelegramMovie(models.Model):
     def has_trailer(self) -> bool:
         return bool(self.trailer_url)
 
+    def get_telegram_download_file_ids(self) -> list[str]:
+        """Return ordered file IDs for this title, falling back to its legacy ID."""
+        parts = self.telegram_file_parts
+        if isinstance(parts, list):
+            ordered = [str(value).strip() for value in parts if value is not None and str(value).strip()]
+            if ordered:
+                return list(dict.fromkeys(ordered))
+        return [self.telegram_file_id] if self.telegram_file_id else []
+
     @property
     def has_download(self) -> bool:
         """True if any download path is available."""
-        return bool(
-            self.telegram_message_link
-            or (self.can_download_from_website and self.telegram_file_id)
-        )
+        return bool(self.telegram_message_link or (self.get_telegram_download_file_ids() and self.can_download_from_website))
 
 
 # =====================================================

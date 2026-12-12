@@ -2,6 +2,7 @@
 
 from django.conf import settings
 from .handlers import handle_channel_post
+from coremovieshub.services.telegram_api import api_root
 
 from telegram.ext import (
     ApplicationBuilder,
@@ -38,6 +39,9 @@ def setup_bot():
     application = (
         ApplicationBuilder()
         .token(settings.TELEGRAM_BOT_TOKEN)
+        .base_url(f"{api_root()}/bot")
+        .base_file_url(f"{api_root()}/file/bot")
+        .local_mode(bool(settings.TELEGRAM_LOCAL_API_ENABLED))
         .connect_timeout(30.0)
         .read_timeout(30.0)
         .build()

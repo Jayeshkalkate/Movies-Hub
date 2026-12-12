@@ -18,6 +18,7 @@ from telegram import Bot
 from coremovieshub.models import TelegramDigestSubscription, TelegramMovie
 from coremovieshub.services.telegram_digest import build_weekly_digest
 from coremovieshub.utils.log_sanitizer import sanitize_external_error
+from coremovieshub.services.telegram_api import bot_client_kwargs
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,7 @@ class Command(BaseCommand):
         async def send_all():
             sent = 0
             failed = 0
-            async with Bot(token=token) as bot:
+            async with Bot(token=token, **bot_client_kwargs()) as bot:
                 for chat_id in subscriptions:
                     try:
                         await bot.send_message(

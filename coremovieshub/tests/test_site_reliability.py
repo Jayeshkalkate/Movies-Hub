@@ -16,8 +16,34 @@ class SiteReliabilityTests(TestCase):
         html = self.client.get(reverse("home")).content.decode()
         self.assertEqual(html.count("bootstrap.bundle.min.js"), 1)
 
-    def test_website_download_limit_is_bot_api_limit(self):
-        movie = TelegramMovie(file_size_bytes=25 * 1024 * 1024)
+    def test_hosted_bot_api_download_limit_is_20mb(self):
+        movie = TelegramMovie(
+            telegram_file_id="test-file-id",
+            file_size_bytes=25 * 1024 * 1024,
+        )
         self.assertFalse(movie.can_download_from_website)
         movie.file_size_bytes = 5 * 1024 * 1024
         self.assertTrue(movie.can_download_from_website)
+
+    @override_settings(
+        TELEGRAM_LOCAL_API_ENABLED=True,
+        TELEGRAM_DOWNLOAD_GATEWAY_ENABLED=True,
+    )
+    def test_local_bot_api_allows_large_website_downloads(self):
+        movie = TelegramMovie(
+            telegram_file_id="test-file-id",
+            file_size_bytes=9 * 1024 * 1024 * 1024,
+        )
+        self.assertTrue(movie.can_download_from_website)
+        self.assertTrue(movie.has_download)
+
+    @override_settings(
+        TELEGRAM_LOCAL_API_ENABLED=True,
+        TELEGRAM_DOWNLOAD_GATEWAY_ENABLED=False,
+    )
+    def test_local_bot_api_requires_private_download_gateway(self):
+        movie = TelegramMovie(
+            telegram_file_id="test-file-id",
+            file_size_bytes=9 * 1024 * 1024 * 1024,
+        )
+        self.assertFalse(movie.can_download_from_website)

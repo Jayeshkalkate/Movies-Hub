@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Preparing download · MoviesHub{% endblock %}
+
+{% block content %}
+<section class="container py-5" style="max-width:760px;min-height:65vh">
+  <div class="card shadow-sm border-0 rounded-4">
+    <div class="card-body p-4 p-md-5 text-center">
+      <div class="display-5 text-danger mb-3"><i class="fas fa-cloud-arrow-down"></i></div>
+      <p class="text-uppercase small fw-bold text-muted mb-2">MoviesHub background download</p>
+      <h1 class="h3 mb-2">{{ movie.title }}</h1>
+      <p class="text-muted mb-4">MoviesHub is retrieving this file from its authorized Telegram channel in the background. Closing this tab will not stop server-side preparation. When it is ready, keep this tab open for the browser download, or return to the movie and click Download again to use the prepared copy.</p>
+
+      <div id="download-status" class="fw-semibold mb-3" role="status" aria-live="polite">Adding your download to the queue…</div>
+      <div class="progress mb-3" role="progressbar" aria-label="Download preparation status" aria-valuemin="0" aria-valuemax="100" style="height:10px">
+        <div id="download-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width:35%"></div>
+      </div>
+      <p id="download-details" class="small text-muted mb-4">MoviesHub does not impose a fixed download-size cap in Local Bot API mode. A title split into binary parts can be reassembled in the order configured by an administrator, then delivered as one download. Source-part limits and available persistent disk capacity still apply.</p>
+
+      <a id="download-ready-button" class="btn btn-danger btn-lg px-4 d-none" href="{{ file_url }}">
+        <i class="fas fa-download me-2"></i>Start browser download
+      </a>
+      <a class="btn btn-outline-secondary ms-2" href="{% url 'movie_detail' movie.id %}">Back to movie</a>
+      <div id="download-error" class="alert alert-danger mt-4 d-none" role="alert"></div>
+    </div>
+  </div>
+</section>
+{{ status_url|json_script:"movieshub-download-status-url" }}
+{{ file_url|json_script:"movieshub-download-file-url" }}
+<script>
+(() => {
+  const statusUrl = JSON.parse(document.getElementById("movieshub-download-status-url").textContent);
+  const fileUrl = JSON.parse(document.getElementById("movieshub-download-file-url").textContent);
+  const statusEl = document.getElementById("download-status");
+  const detailsEl = document.getElementById("download-details");
+  const bar = document.getElementById("download-progress-bar");
+  const readyButton = document.getElementById("download-ready-button");
+  const errorEl = document.getElementById("download-error");
+  let started = false;
+
+  const formatSize = (bytes) => {
+    if (!Number.isFinite(bytes) || bytes < 0) return "";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit += 1;
+    }
+    return `${value.toFixed(unit >= 3 ? 2 : 1)} ${units[unit]}`;
+  };
+
+  async function checkStatus() {
+    try {
+      const response = await fetch(statusUrl, {credentials: "same-origin", cache: "no-store"});
+      if (!response.ok) throw new Error(response.status === 403 ? "Telegram membership verification is required." : "Download status is temporarily unavailable.");
+      const data = await response.json();
+
+      if (data.status === "ready") {
+        statusEl.textContent = "Your file is ready. Starting the browser download…";
+        detailsEl.textContent = data.size_bytes ? `Prepared file: ${formatSize(data.size_bytes)}. Your browser will manage the transfer and show its progress.` : "Your file is ready. Your browser will manage the transfer and show its progress.";
+        bar.classList.remove("progress-bar-animated", "progress-bar-striped");
+        bar.style.width = "100%";
+        readyButton.classList.remove("d-none");
+        readyButton.href = fileUrl;
+        if (!started) {
+          started = true;
+          window.location.assign(fileUrl);
+        }
+        return;
+      }
+
+      if (data.status === "failed" || data.status === "expired") {
+        statusEl.textContent = data.status === "expired"
+          ? "The prepared copy has expired from temporary storage."
+          : "MoviesHub could not prepare this file.";
+        detailsEl.textContent = data.status === "expired"
+          ? "Return to the movie page and click Download again. MoviesHub will fetch the source from Telegram again."
+          : "The Telegram source may be unavailable, the bot may not have access to that channel file, or temporary storage may be full.";
+        bar.classList.remove("progress-bar-animated");
+        bar.classList.add("bg-danger");
+        errorEl.textContent = "Return to the movie page and retry. If the problem continues, contact the MoviesHub administrator.";
+        errorEl.classList.remove("d-none");
+        return;
+      }
+
+      statusEl.textContent = data.status === "preparing" ? "Retrieving the file from Telegram…" : "Your download is queued…";
+      window.setTimeout(checkStatus, 2500);
+    } catch (error) {
+      statusEl.textContent = "Waiting for the download service…";
+      detailsEl.textContent = error.message || "MoviesHub will retry checking the status.";
+      window.setTimeout(checkStatus, 5000);
+    }
+  }
+
+  checkStatus();
+})();
+</script>
+{% endblock %}
