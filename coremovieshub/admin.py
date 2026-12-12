@@ -219,6 +219,7 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "status",
         "language",
         "download_authorized",
+        "download_rights_status",
         "download_rights_basis",
         "created_at",
     )
@@ -242,6 +243,15 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "downloads",
         "created_at",
         "updated_at",
+        "download_authorized",
+        "download_rights_status",
+        "download_rights_basis",
+        "download_rights_reference",
+        "download_rights_scope",
+        "download_rights_valid_until",
+        "download_rights_review_notes",
+        "download_rights_reviewed_by",
+        "download_rights_reviewed_at",
     )
 
     list_per_page = 100
@@ -290,7 +300,9 @@ class TelegramMovieAdmin(admin.ModelAdmin):
                 "does not establish permission."
             ),
             "fields": (
-                "download_authorized", "download_rights_basis", "download_rights_reference",
+                "download_authorized", "download_rights_status", "download_rights_basis",
+                "download_rights_reference", "download_rights_scope", "download_rights_valid_until",
+                "download_rights_review_notes", "download_rights_reviewed_by", "download_rights_reviewed_at",
             ),
         }),
         ("TMDB", {

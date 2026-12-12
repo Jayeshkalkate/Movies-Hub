@@ -584,7 +584,46 @@ class TelegramMovie(models.Model):
     download_rights_reference = models.URLField(
         blank=True,
         default="",
-        help_text="Optional URL to the licence, permission record or public-domain source.",
+        help_text="Internal reference to the licence, permission record or public-domain evidence. Keep private evidence behind appropriate access controls.",
+    )
+    DOWNLOAD_RIGHTS_STATUS_CHOICES = (
+        ("not_reviewed", "Not reviewed"),
+        ("pending", "Pending evidence / review"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+    )
+    download_rights_status = models.CharField(
+        max_length=20,
+        choices=DOWNLOAD_RIGHTS_STATUS_CHOICES,
+        default="not_reviewed",
+        db_index=True,
+    )
+    download_rights_scope = models.CharField(
+        max_length=300,
+        blank=True,
+        default="",
+        help_text="Exact permission scope, for example worldwide website downloads or India-only downloads.",
+    )
+    download_rights_valid_until = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Leave blank only when the permission has no stated expiry.",
+    )
+    download_rights_review_notes = models.TextField(
+        blank=True,
+        default="",
+        help_text="Internal reviewer notes. Do not place confidential contract text here unless storage access is restricted.",
+    )
+    download_rights_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="movie_rights_reviews",
+    )
+    download_rights_reviewed_at = models.DateTimeField(
+        null=True,
+        blank=True,
     )
 
     status = models.CharField(
@@ -701,9 +740,31 @@ class TelegramMovie(models.Model):
     WEBSITE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024
 
     @property
+    def download_rights_is_expired(self):
+        return bool(
+            self.download_rights_valid_until
+            and self.download_rights_valid_until < timezone.localdate()
+        )
+
+    @property
+    def download_rights_effective_status(self):
+        if self.download_rights_status == "approved" and self.download_rights_is_expired:
+            return "expired"
+        return self.download_rights_status or "not_reviewed"
+
+    @property
     def download_rights_verified(self):
-        """Direct downloads require an explicit approval and documented basis."""
-        return bool(self.download_authorized and self.download_rights_basis)
+        """Only an audited, in-scope, non-expired staff approval enables delivery."""
+        return bool(
+            self.download_authorized
+            and self.download_rights_status == "approved"
+            and self.download_rights_basis
+            and self.download_rights_reference
+            and self.download_rights_scope
+            and self.download_rights_reviewed_by is not None
+            and self.download_rights_reviewed_at is not None
+            and not self.download_rights_is_expired
+        )
 
     @property
     def can_download_from_website(self):

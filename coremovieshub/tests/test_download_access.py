@@ -4,6 +4,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from coremovieshub.services.personalized_recommendations import get_personalized_recommendations
 from coremovieshub.models import (
@@ -35,6 +36,11 @@ class MovieDownloadAccessTests(TestCase):
             telegram_file_id="authorized-source-file-id",
             download_authorized=True,
             download_rights_basis="permission",
+            download_rights_status="approved",
+            download_rights_reference="https://rights.example.test/permission",
+            download_rights_scope="Worldwide direct website downloads",
+            download_rights_reviewed_by=self.user,
+            download_rights_reviewed_at=timezone.now(),
         )
 
     def test_movie_page_does_not_require_telegram_membership(self):

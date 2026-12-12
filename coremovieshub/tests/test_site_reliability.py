@@ -1,4 +1,6 @@
 from django.test import TestCase, override_settings
+from django.contrib.auth import get_user_model
+from django.utils import timezone
 from django.urls import reverse
 
 from coremovieshub.models import TelegramMovie
@@ -22,6 +24,11 @@ class SiteReliabilityTests(TestCase):
             file_size_bytes=25 * 1024 * 1024,
             download_authorized=True,
             download_rights_basis="permission",
+            download_rights_status="approved",
+            download_rights_reference="https://rights.example.test/permission",
+            download_rights_scope="Worldwide direct website downloads",
+            download_rights_reviewed_by=get_user_model()(username="rights-reviewer"),
+            download_rights_reviewed_at=timezone.now(),
         )
         self.assertFalse(movie.can_download_from_website)
         movie.file_size_bytes = 5 * 1024 * 1024
@@ -37,6 +44,11 @@ class SiteReliabilityTests(TestCase):
             file_size_bytes=9 * 1024 * 1024 * 1024,
             download_authorized=True,
             download_rights_basis="permission",
+            download_rights_status="approved",
+            download_rights_reference="https://rights.example.test/permission",
+            download_rights_scope="Worldwide direct website downloads",
+            download_rights_reviewed_by=get_user_model()(username="rights-reviewer"),
+            download_rights_reviewed_at=timezone.now(),
         )
         self.assertTrue(movie.can_download_from_website)
         self.assertTrue(movie.has_download)
@@ -51,5 +63,10 @@ class SiteReliabilityTests(TestCase):
             file_size_bytes=9 * 1024 * 1024 * 1024,
             download_authorized=True,
             download_rights_basis="permission",
+            download_rights_status="approved",
+            download_rights_reference="https://rights.example.test/permission",
+            download_rights_scope="Worldwide direct website downloads",
+            download_rights_reviewed_by=get_user_model()(username="rights-reviewer"),
+            download_rights_reviewed_at=timezone.now(),
         )
         self.assertFalse(movie.can_download_from_website)

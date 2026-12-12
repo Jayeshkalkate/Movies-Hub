@@ -53,6 +53,7 @@ from ..forms import (
     CustomUserCreationForm,
     TelegramMovieEditForm,
     TelegramMovieUploadForm,
+    DownloadRightsReviewForm,
 )
 from ..models import (
     Category,
@@ -99,6 +100,22 @@ def movie_management(request):
     if category_id:
         movies = movies.filter(category_id=category_id)
 
+    rights_status = request.GET.get("rights_status", "").strip()
+    if rights_status == "awaiting_review":
+        movies = movies.filter(download_rights_status__in=["not_reviewed", "pending"])
+    elif rights_status in {"not_reviewed", "pending", "rejected"}:
+        movies = movies.filter(download_rights_status=rights_status)
+    elif rights_status == "approved":
+        movies = movies.filter(download_rights_status="approved").filter(
+            Q(download_rights_valid_until__isnull=True)
+            | Q(download_rights_valid_until__gte=timezone.localdate())
+        )
+    elif rights_status == "expired":
+        movies = movies.filter(
+            download_rights_status="approved",
+            download_rights_valid_until__lt=timezone.localdate(),
+        )
+
     paginator = Paginator(movies, 25)
     page_obj = paginator.get_page(request.GET.get("page"))
 
@@ -109,8 +126,64 @@ def movie_management(request):
             "movies": page_obj,
             "page_obj": page_obj,
             "categories": Category.objects.all().order_by("name"),
+            "search_query": q,
+            "selected_category": category_id,
+            "selected_rights_status": rights_status,
+            "rights_status_choices": TelegramMovie.DOWNLOAD_RIGHTS_STATUS_CHOICES,
+            "rights_pending_count": TelegramMovie.objects.filter(download_rights_status__in=["not_reviewed", "pending"]).count(),
         },
     )
+
+
+@staff_member_required
+def review_movie_rights(request, movie_id):
+    movie = get_object_or_404(TelegramMovie, pk=movie_id)
+    if request.method == "POST":
+        form = DownloadRightsReviewForm(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+            decision = data["decision"]
+            movie.download_rights_basis = data.get("rights_basis") or ""
+            movie.download_rights_reference = data.get("evidence_reference") or ""
+            movie.download_rights_scope = data.get("distribution_scope") or ""
+            movie.download_rights_valid_until = data.get("valid_until")
+            movie.download_rights_review_notes = (data.get("reviewer_notes") or "").strip()
+            movie.download_rights_reviewed_by = request.user
+            movie.download_rights_reviewed_at = timezone.now()
+
+            if decision == "approve":
+                movie.download_rights_status = "approved"
+                movie.download_authorized = True
+                message = f"Website distribution approved for '{movie.title}'."
+            elif decision == "reject":
+                movie.download_rights_status = "rejected"
+                movie.download_authorized = False
+                message = f"Website distribution rejected for '{movie.title}'."
+            else:
+                movie.download_rights_status = "pending"
+                movie.download_authorized = False
+                message = f"Rights review for '{movie.title}' remains pending."
+
+            movie.save(update_fields=[
+                "download_authorized", "download_rights_basis", "download_rights_reference",
+                "download_rights_status", "download_rights_scope", "download_rights_valid_until",
+                "download_rights_review_notes", "download_rights_reviewed_by",
+                "download_rights_reviewed_at", "updated_at",
+            ])
+            messages.success(request, message)
+            return redirect("movie_management")
+    else:
+        initial = {
+            "decision": "approve" if movie.download_rights_status == "approved" else "pending",
+            "rights_basis": movie.download_rights_basis,
+            "evidence_reference": movie.download_rights_reference,
+            "distribution_scope": movie.download_rights_scope,
+            "valid_until": movie.download_rights_valid_until,
+            "reviewer_notes": movie.download_rights_review_notes,
+        }
+        form = DownloadRightsReviewForm(initial=initial)
+
+    return render(request, "admin/review_download_rights.html", {"movie": movie, "form": form})
 
 
 @staff_member_required
@@ -282,6 +355,21 @@ def admin_dashboard(request):
             .order_by("-created_at")[:10]
         ),
         "top_movies": TelegramMovie.objects.order_by("-views")[:10],
+        "rights_pending_count": TelegramMovie.objects.filter(download_rights_status__in=["not_reviewed", "pending"]).count(),
+        "rights_approved_count": TelegramMovie.objects.filter(
+            download_rights_status="approved", download_authorized=True
+        ).filter(
+            Q(download_rights_valid_until__isnull=True)
+            | Q(download_rights_valid_until__gte=timezone.localdate())
+        ).count(),
+        "rights_rejected_count": TelegramMovie.objects.filter(download_rights_status="rejected").count(),
+        "rights_expired_count": TelegramMovie.objects.filter(download_rights_status="approved", download_rights_valid_until__lt=timezone.localdate()).count(),
+        "rights_review_queue": (
+            TelegramMovie.objects
+            .filter(download_rights_status__in=["not_reviewed", "pending"])
+            .select_related("category")
+            .order_by("created_at", "id")[:6]
+        ),
     }
     owner_username = (getattr(settings, "MOVIESHUB_OWNER_USERNAME", "") or "").strip()
     User = get_user_model()

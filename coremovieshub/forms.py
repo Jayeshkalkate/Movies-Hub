@@ -1,5 +1,6 @@
 from django.contrib.auth.forms import UserCreationForm, UserChangeForm
 from django import forms
+from django.utils import timezone
 import os
 
 from .models import (
@@ -362,6 +363,62 @@ class TelegramMovieEditForm(forms.ModelForm):
                     "Trailer URL must start with http:// or https://"
                 )
         return url
+
+
+class DownloadRightsReviewForm(forms.Form):
+    DECISION_CHOICES = (
+        ("approve", "Approve website distribution"),
+        ("pending", "Keep pending / request more evidence"),
+        ("reject", "Reject website distribution"),
+    )
+
+    decision = forms.ChoiceField(
+        choices=DECISION_CHOICES,
+        widget=forms.Select(attrs={"class": "form-select"}),
+        initial="pending",
+    )
+    rights_basis = forms.ChoiceField(
+        choices=[("", "Select legal basis")] + list(TelegramMovie.DOWNLOAD_RIGHTS_CHOICES),
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
+        label="Legal basis",
+    )
+    evidence_reference = forms.URLField(
+        required=False,
+        widget=forms.URLInput(attrs={"class": "form-control", "placeholder": "https://..."}),
+        label="Evidence / licence reference URL",
+        help_text="Use a trusted rights-holder, licence, signed-permission record or public-domain source. This reference is for staff review, not shown to users.",
+    )
+    distribution_scope = forms.CharField(
+        required=False, max_length=300,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. Worldwide website downloads; English audio only"}),
+        label="Distribution scope",
+    )
+    valid_until = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+        label="Permission valid until",
+        help_text="Leave blank only when the evidence confirms no expiry.",
+    )
+    reviewer_notes = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 4, "placeholder": "Record what was checked, restrictions, or why more evidence is needed."}),
+        label="Internal review notes / rejection reason",
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        decision = cleaned.get("decision")
+        if decision == "approve":
+            for field, label in (("rights_basis", "legal basis"), ("evidence_reference", "evidence reference URL"), ("distribution_scope", "distribution scope")):
+                if not cleaned.get(field):
+                    self.add_error(field, f"Enter the {label} before approving downloads.")
+            valid_until = cleaned.get("valid_until")
+            if valid_until and valid_until < timezone.localdate():
+                self.add_error("valid_until", "The permission expiry date cannot be in the past.")
+        elif decision == "reject" and not (cleaned.get("reviewer_notes") or "").strip():
+            self.add_error("reviewer_notes", "Record a reason when rejecting distribution permission.")
+        return cleaned
 
 
 class ContentRequestForm(forms.ModelForm):

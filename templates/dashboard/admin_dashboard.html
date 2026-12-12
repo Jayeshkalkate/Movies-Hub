@@ -78,6 +78,47 @@
     </div>
   </div>
 
+  <!-- Website distribution rights review -->
+  <div class="card rounded-4 shadow-sm mb-4 border-0">
+    <div class="card-body p-3 p-lg-4">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <div>
+          <h5 class="mb-1"><i class="bi bi-shield-check me-2"></i>Website Download Rights</h5>
+          <p class="text-muted mb-0 small">Review evidence and distribution scope before enabling direct downloads.</p>
+        </div>
+        <a href="{% url 'movie_management' %}?rights_status=awaiting_review" class="btn btn-primary">
+          <i class="bi bi-clipboard-check me-1"></i>Review in Manage Movies
+        </a>
+      </div>
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3"><div class="rounded-3 bg-warning bg-opacity-10 p-3 h-100"><div class="small text-muted">Awaiting review</div><div class="fs-3 fw-bold">{{ rights_pending_count|intcomma }}</div></div></div>
+        <div class="col-6 col-lg-3"><div class="rounded-3 bg-success bg-opacity-10 p-3 h-100"><div class="small text-muted">Approved</div><div class="fs-3 fw-bold">{{ rights_approved_count|intcomma }}</div></div></div>
+        <div class="col-6 col-lg-3"><div class="rounded-3 bg-danger bg-opacity-10 p-3 h-100"><div class="small text-muted">Rejected</div><div class="fs-3 fw-bold">{{ rights_rejected_count|intcomma }}</div></div></div>
+        <div class="col-6 col-lg-3"><div class="rounded-3 bg-secondary bg-opacity-10 p-3 h-100"><div class="small text-muted">Expired</div><div class="fs-3 fw-bold">{{ rights_expired_count|intcomma }}</div></div></div>
+      </div>
+      <h6 class="fw-semibold mb-2">Rights review queue</h6>
+      {% if rights_review_queue %}
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead><tr><th>Title</th><th>Review status</th><th class="text-end">Action</th></tr></thead>
+            <tbody>
+              {% for movie in rights_review_queue %}
+                <tr>
+                  <td><span class="fw-semibold">{{ movie.title }}</span>{% if movie.year %}<span class="text-muted small"> · {{ movie.year }}</span>{% endif %}</td>
+                  <td>{% if movie.download_rights_status == 'pending' %}<span class="badge bg-warning text-dark">Pending evidence</span>{% else %}<span class="badge bg-secondary">Not reviewed</span>{% endif %}</td>
+                  <td class="text-end"><a href="{% url 'review_movie_rights' movie.id %}" class="btn btn-sm btn-outline-primary">Review rights</a></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-muted mb-0">No titles are currently waiting for rights review.</p>
+      {% endif %}
+      <div class="small text-muted mt-3"><i class="bi bi-info-circle me-1"></i>Approval is a manual staff decision. The dashboard does not independently validate licences or copyright ownership.</div>
+    </div>
+  </div>
+
   <div class="card rounded-4 mb-4">
     <div class="card-body p-3 p-lg-4">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">

@@ -20,7 +20,7 @@ from .movies import (
     watch_movie,
 )
 from .accounts import edit_profile, register, profile
-from .admin import movie_management, add_category, delete_movie, upload_movie, edit_movie, admin_dashboard
+from .admin import movie_management, add_category, delete_movie, upload_movie, edit_movie, admin_dashboard, review_movie_rights
 from .pages import healthz, contact, about, home, favicon
 from .multiverse import multiverse_detail, multiverse_list
 
