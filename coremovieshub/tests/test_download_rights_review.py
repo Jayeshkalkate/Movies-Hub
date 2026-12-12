@@ -1,11 +1,16 @@
 from datetime import timedelta
+from unittest.mock import patch
+
+from django.db import DatabaseError
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from coremovieshub.models import Category, TelegramChannel, TelegramMovie
+from coremovieshub.models import (
+    Category, DownloadRightsReviewAudit, TelegramChannel, TelegramMovie,
+)
 
 
 class DownloadRightsReviewTests(TestCase):
@@ -59,6 +64,10 @@ class DownloadRightsReviewTests(TestCase):
         self.assertEqual(self.movie.download_rights_reviewed_by, self.staff)
         self.assertIsNotNone(self.movie.download_rights_reviewed_at)
         self.assertTrue(self.movie.download_rights_verified)
+        audit = DownloadRightsReviewAudit.objects.get(movie=self.movie)
+        self.assertEqual(audit.decision, "approve")
+        self.assertEqual(audit.reviewed_by, self.staff)
+        self.assertEqual(audit.evidence_reference, "https://rights.example.test/permission-123")
 
     def test_bulk_approval_applies_only_to_selected_movies_with_evidence(self):
         second_movie = TelegramMovie.objects.create(
@@ -81,6 +90,135 @@ class DownloadRightsReviewTests(TestCase):
             self.assertEqual(movie.download_rights_status, "approved")
             self.assertTrue(movie.download_authorized)
             self.assertEqual(movie.download_rights_reviewed_by, self.staff)
+
+
+    def test_bulk_review_accepts_more_than_100_selected_movies(self):
+        movies = [self.movie]
+        movies.extend(
+            TelegramMovie.objects.create(
+                title=f"Bulk Rights Movie {index}",
+                channel=self.channel,
+                telegram_file_id=f"bulk-file-{index}",
+            )
+            for index in range(125)
+        )
+        response = self.client.post(reverse("bulk_review_movie_rights"), {
+            "movie_ids": [str(movie.pk) for movie in movies],
+            "decision": "pending",
+            "reviewer_notes": "Evidence review still required.",
+        })
+        self.assertRedirects(response, reverse("movie_management"))
+        self.assertEqual(
+            TelegramMovie.objects.filter(pk__in=[movie.pk for movie in movies], download_rights_status="pending").count(),
+            len(movies),
+        )
+        self.assertEqual(
+            DownloadRightsReviewAudit.objects.filter(movie_id__in=[movie.pk for movie in movies]).count(),
+            len(movies),
+        )
+
+    def test_select_all_matching_reviews_every_page_and_honors_exclusions(self):
+        matching = [
+            TelegramMovie.objects.create(
+                title=f"CrossPage Batch {index}", channel=self.channel,
+                category=self.category, telegram_file_id=f"cross-page-{index}",
+            )
+            for index in range(30)
+        ]
+        excluded = matching[4]
+        response = self.client.post(reverse("bulk_review_movie_rights"), {
+            "select_all_matching": "1",
+            "selection_q": "CrossPage Batch",
+            "selection_category": str(self.category.pk),
+            "selection_rights_status": "",
+            "exclude_movie_ids": [str(excluded.pk)],
+            "decision": "pending",
+            "reviewer_notes": "Waiting for title-specific rights evidence.",
+        })
+        self.assertRedirects(response, reverse("movie_management"))
+        self.assertEqual(
+            TelegramMovie.objects.filter(title__startswith="CrossPage Batch", download_rights_status="pending").count(),
+            29,
+        )
+        excluded.refresh_from_db()
+        self.assertEqual(excluded.download_rights_status, "not_reviewed")
+        self.assertEqual(
+            DownloadRightsReviewAudit.objects.filter(movie__title__startswith="CrossPage Batch").count(),
+            29,
+        )
+
+    def test_bulk_review_preserves_movie_metadata_and_telegram_references(self):
+        self.movie.views = 987
+        self.movie.downloads = 23
+        self.movie.tmdb_id = 424242
+        self.movie.telegram_message_id = 7654321
+        self.movie.telegram_file_id = "unchanged-telegram-file"
+        self.movie.overview = "Metadata that must remain unchanged."
+        self.movie.save()
+        original = {
+            "title": self.movie.title,
+            "views": self.movie.views,
+            "downloads": self.movie.downloads,
+            "tmdb_id": self.movie.tmdb_id,
+            "telegram_message_id": self.movie.telegram_message_id,
+            "telegram_file_id": self.movie.telegram_file_id,
+            "overview": self.movie.overview,
+        }
+
+        self.client.post(reverse("bulk_review_movie_rights"), {
+            "movie_ids": [str(self.movie.pk)],
+            "decision": "pending",
+            "reviewer_notes": "Rights evidence still required.",
+        })
+        self.movie.refresh_from_db()
+        for field, expected in original.items():
+            self.assertEqual(getattr(self.movie, field), expected)
+
+    def test_bulk_review_skips_malformed_title_and_reports_in_audit_counts(self):
+        invalid = TelegramMovie.objects.create(
+            title="Temporary Invalid Title", channel=self.channel, telegram_file_id="invalid-file",
+        )
+        TelegramMovie.objects.filter(pk=invalid.pk).update(title="")
+        response = self.client.post(reverse("bulk_review_movie_rights"), {
+            "movie_ids": [str(self.movie.pk), str(invalid.pk)],
+            "decision": "pending",
+            "reviewer_notes": "Pending rights evidence.",
+        }, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.movie.refresh_from_db()
+        invalid.refresh_from_db()
+        self.assertEqual(self.movie.download_rights_status, "pending")
+        self.assertEqual(invalid.download_rights_status, "not_reviewed")
+        self.assertEqual(DownloadRightsReviewAudit.objects.filter(movie__in=[self.movie, invalid]).count(), 1)
+        self.assertContains(response, "Selected: 2; succeeded: 1; skipped: 1; failed: 0")
+
+    def test_bulk_review_database_error_rolls_back_movie_changes_and_audit_rows(self):
+        with patch(
+            "coremovieshub.views.admin.DownloadRightsReviewAudit.objects.bulk_create",
+            side_effect=DatabaseError("simulated audit write failure"),
+        ):
+            response = self.client.post(reverse("bulk_review_movie_rights"), {
+                "movie_ids": [str(self.movie.pk)],
+                "decision": "pending",
+                "reviewer_notes": "Pending evidence.",
+            }, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.download_rights_status, "not_reviewed")
+        self.assertFalse(self.movie.download_authorized)
+        self.assertEqual(DownloadRightsReviewAudit.objects.count(), 0)
+        self.assertContains(response, "Bulk review rolled back")
+
+    def test_non_staff_cannot_access_bulk_review(self):
+        User = get_user_model()
+        member = User.objects.create_user(username="ordinary-member", password="strong-password-123")
+        self.client.force_login(member)
+        response = self.client.post(reverse("bulk_review_movie_rights"), {
+            "movie_ids": [str(self.movie.pk)], "decision": "pending",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.download_rights_status, "not_reviewed")
 
     def test_bulk_approval_without_evidence_does_not_enable_downloads(self):
         response = self.client.post(reverse("bulk_review_movie_rights"), {

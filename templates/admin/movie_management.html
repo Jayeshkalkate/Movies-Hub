@@ -61,14 +61,25 @@
     <div class="card-body p-0">
       <form method="post" action="{% url 'bulk_review_movie_rights' %}" id="bulkReviewForm">
         {% csrf_token %}
+        <input type="hidden" name="selection_q" value="{{ search_query|default:'' }}">
+        <input type="hidden" name="selection_category" value="{{ selected_category|default:'' }}">
+        <input type="hidden" name="selection_rights_status" value="{{ selected_rights_status|default:'' }}">
+        <input type="hidden" name="select_all_matching" id="selectAllMatchingField" value="0">
+        <div id="bulkExclusionFields"></div>
         <div class="border-bottom p-3 bg-light">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <div class="form-check me-2">
               <input class="form-check-input" type="checkbox" id="selectAllMovies">
               <label class="form-check-label fw-semibold" for="selectAllMovies">Select all on this page</label>
             </div>
+            {% if filtered_movie_count > movies|length %}
+              <button type="button" class="btn btn-sm btn-link px-0" id="selectAllMatchingButton">
+                Select all {{ filtered_movie_count|intcomma }} matching titles across all pages
+              </button>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-link text-secondary px-0" id="clearBulkSelection" hidden>Clear selection</button>
             <span class="small text-muted" id="selectedMovieCount" aria-live="polite">0 selected</span>
-            <span class="small text-muted ms-auto">Bulk selection applies to the current page only (maximum 100 titles).</span>
+            <span class="small text-muted ms-auto" id="selectionScopeInfo">{{ filtered_movie_count|intcomma }} title(s) match the current filters.</span>
           </div>
           <div class="row g-2 align-items-end">
             <div class="col-md-2">
@@ -99,12 +110,12 @@
               <input class="form-control form-control-sm" type="date" id="bulkValidUntil" name="valid_until">
             </div>
             <div class="col-md-1 d-grid">
-              <button type="submit" class="btn btn-sm btn-primary" id="applyBulkReview" disabled>Apply</button>
+              <button type="submit" class="btn btn-sm btn-primary" id="applyBulkReview" disabled>Validate All Selected</button>
             </div>
             <div class="col-12">
               <label class="form-label small" for="bulkNotes">Internal review notes</label>
               <input class="form-control form-control-sm" type="text" id="bulkNotes" name="reviewer_notes" placeholder="What was checked, restrictions, or rejection reason">
-              <div class="form-text">Approval requires a legal basis, evidence URL and distribution scope. Select all affects only movies visible on this page.</div>
+              <div class="form-text">Approval requires a legal basis, evidence URL and distribution scope. Confirm that the supplied evidence and scope apply to every selected title. Cross-page selection includes every record matching the active filters, excluding any rows you uncheck.</div>
             </div>
           </div>
         </div>
@@ -287,15 +298,40 @@
     const selectedCount = document.getElementById("selectedMovieCount");
     const applyButton = document.getElementById("applyBulkReview");
     const bulkForm = document.getElementById("bulkReviewForm");
+    const selectAllMatchingButton = document.getElementById("selectAllMatchingButton");
+    const selectAllMatchingField = document.getElementById("selectAllMatchingField");
+    const exclusionContainer = document.getElementById("bulkExclusionFields");
+    const clearSelectionButton = document.getElementById("clearBulkSelection");
+    const selectionScopeInfo = document.getElementById("selectionScopeInfo");
+    const totalMatching = Number({{ filtered_movie_count|default:0 }});
+    let allMatchingSelected = false;
+
+    function currentExclusions() {
+      return rowChecks.filter((checkbox) => !checkbox.checked).map((checkbox) => checkbox.value);
+    }
 
     function updateBulkSelection() {
-      const count = rowChecks.filter((checkbox) => checkbox.checked).length;
-      if (selectedCount) selectedCount.textContent = `${count} selected`;
+      const pageSelected = rowChecks.filter((checkbox) => checkbox.checked).length;
+      const excluded = allMatchingSelected ? currentExclusions().length : 0;
+      const count = allMatchingSelected ? Math.max(0, totalMatching - excluded) : pageSelected;
+      if (selectedCount) {
+        selectedCount.textContent = allMatchingSelected
+          ? `${count.toLocaleString()} selected across all matching pages`
+          : `${count.toLocaleString()} selected on this page`;
+      }
       if (applyButton) applyButton.disabled = count === 0;
       if (selectAll) {
-        selectAll.checked = rowChecks.length > 0 && count === rowChecks.length;
-        selectAll.indeterminate = count > 0 && count < rowChecks.length;
+        selectAll.checked = rowChecks.length > 0 && pageSelected === rowChecks.length;
+        selectAll.indeterminate = pageSelected > 0 && pageSelected < rowChecks.length;
       }
+      if (selectAllMatchingButton) selectAllMatchingButton.disabled = allMatchingSelected;
+      if (clearSelectionButton) clearSelectionButton.hidden = count === 0;
+      if (selectionScopeInfo) {
+        selectionScopeInfo.textContent = allMatchingSelected
+          ? `${excluded.toLocaleString()} excluded from the ${totalMatching.toLocaleString()} matching titles.`
+          : `${totalMatching.toLocaleString()} title(s) match the current filters.`;
+      }
+      if (selectAllMatchingField) selectAllMatchingField.value = allMatchingSelected ? "1" : "0";
     }
 
     if (selectAll) {
@@ -304,15 +340,44 @@
         updateBulkSelection();
       });
     }
+    if (selectAllMatchingButton) {
+      selectAllMatchingButton.addEventListener("click", function () {
+        allMatchingSelected = true;
+        rowChecks.forEach((checkbox) => { checkbox.checked = true; });
+        updateBulkSelection();
+      });
+    }
+    if (clearSelectionButton) {
+      clearSelectionButton.addEventListener("click", function () {
+        allMatchingSelected = false;
+        rowChecks.forEach((checkbox) => { checkbox.checked = false; });
+        updateBulkSelection();
+      });
+    }
     rowChecks.forEach((checkbox) => checkbox.addEventListener("change", updateBulkSelection));
     if (bulkForm) {
       bulkForm.addEventListener("submit", function (event) {
-        const count = rowChecks.filter((checkbox) => checkbox.checked).length;
+        const pageSelected = rowChecks.filter((checkbox) => checkbox.checked).length;
+        const excluded = allMatchingSelected ? currentExclusions().length : 0;
+        const count = allMatchingSelected ? Math.max(0, totalMatching - excluded) : pageSelected;
         const decision = document.getElementById("bulkDecision")?.value;
         if (!count) { event.preventDefault(); return; }
+
+        if (exclusionContainer) {
+          exclusionContainer.replaceChildren();
+          if (allMatchingSelected) {
+            currentExclusions().forEach((id) => {
+              const input = document.createElement("input");
+              input.type = "hidden";
+              input.name = "exclude_movie_ids";
+              input.value = id;
+              exclusionContainer.appendChild(input);
+            });
+          }
+        }
         const prompt = decision === "approve"
-          ? `Approve website distribution for ${count} selected title(s)? Confirm that the evidence and licence scope cover every selected title.`
-          : `Apply this review decision to ${count} selected title(s)?`;
+          ? `Approve website distribution for ${count.toLocaleString()} selected title(s)? Confirm that authentic rights evidence and the stated downloadable-distribution scope cover EVERY selected title.`
+          : `Apply this rights-review decision to ${count.toLocaleString()} selected title(s)?`;
         if (!window.confirm(prompt)) event.preventDefault();
       });
     }

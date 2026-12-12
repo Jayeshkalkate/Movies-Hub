@@ -825,6 +825,44 @@ def content_request_due_at():
     return timezone.now() + timedelta(hours=12)
 
 
+class DownloadRightsReviewAudit(models.Model):
+    """Immutable snapshot of each staff rights-review decision."""
+
+    movie = models.ForeignKey(
+        "coremovieshub.TelegramMovie",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="download_rights_audit_events",
+    )
+    movie_title = models.CharField(max_length=255)
+    decision = models.CharField(max_length=20)
+    rights_basis = models.CharField(max_length=20, blank=True, default="")
+    evidence_reference = models.URLField(blank=True, default="")
+    distribution_scope = models.CharField(max_length=300, blank=True, default="")
+    valid_until = models.DateField(null=True, blank=True)
+    reviewer_notes = models.TextField(blank=True, default="")
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="download_rights_audit_events",
+    )
+    reviewed_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-reviewed_at", "-pk"]
+        indexes = [
+            models.Index(fields=["reviewed_at"], name="rights_audit_reviewed_idx"),
+            models.Index(fields=["movie", "reviewed_at"], name="rights_audit_movie_review_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.movie_title} — {self.decision} ({self.reviewed_at:%Y-%m-%d %H:%M})"
+
+
 class ContentRequest(models.Model):
     """A member's request for a title that is not currently in the library."""
 

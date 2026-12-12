@@ -59,6 +59,7 @@ from ..models import (
     Category,
     CinematicUniverse,
     ContentRequest,
+    DownloadRightsReviewAudit,
     MovieRating,
     TelegramDigestSubscription,
     TelegramChannel,
@@ -83,24 +84,21 @@ logger = logging.getLogger(__name__)
 
 
 
-@staff_member_required
-def movie_management(request):
-    movies = (
-        TelegramMovie.objects
-        .select_related("category", "channel")
-        .order_by("-created_at")
-    )
-
-    # Optional filters
-    q = request.GET.get("q", "").strip()
+def _filter_movie_management_queryset(movies, *, q="", category_id="", rights_status=""):
+    """Apply the same filters to the paginated list and cross-page bulk selection."""
+    q = (q or "").strip()
     if q:
         movies = movies.filter(title__icontains=q)
 
-    category_id = request.GET.get("category")
     if category_id:
-        movies = movies.filter(category_id=category_id)
+        try:
+            category_pk = int(category_id)
+        except (TypeError, ValueError):
+            category_pk = None
+        if category_pk is not None:
+            movies = movies.filter(category_id=category_pk)
 
-    rights_status = request.GET.get("rights_status", "").strip()
+    rights_status = (rights_status or "").strip()
     if rights_status == "awaiting_review":
         movies = movies.filter(download_rights_status__in=["not_reviewed", "pending"])
     elif rights_status in {"not_reviewed", "pending", "rejected"}:
@@ -115,6 +113,20 @@ def movie_management(request):
             download_rights_status="approved",
             download_rights_valid_until__lt=timezone.localdate(),
         )
+    return movies
+
+
+@staff_member_required
+def movie_management(request):
+    q = request.GET.get("q", "").strip()
+    category_id = request.GET.get("category", "")
+    rights_status = request.GET.get("rights_status", "").strip()
+    movies = _filter_movie_management_queryset(
+        TelegramMovie.objects.select_related("category", "channel").order_by("-created_at", "-pk"),
+        q=q,
+        category_id=category_id,
+        rights_status=rights_status,
+    )
 
     paginator = Paginator(movies, 25)
     page_obj = paginator.get_page(request.GET.get("page"))
@@ -132,30 +144,21 @@ def movie_management(request):
             "rights_status_choices": TelegramMovie.DOWNLOAD_RIGHTS_STATUS_CHOICES,
             "rights_basis_choices": TelegramMovie.DOWNLOAD_RIGHTS_CHOICES,
             "rights_pending_count": TelegramMovie.objects.filter(download_rights_status__in=["not_reviewed", "pending"]).count(),
+            "filtered_movie_count": paginator.count,
         },
     )
 
 
 @staff_member_required
 def bulk_review_movie_rights(request):
-    """Apply one documented rights-review decision to selected movie records."""
+    """Apply one documented decision to selected movies in one atomic transaction.
+
+    A cross-page selection is represented by the active list filters, not by a
+    potentially huge array of browser-supplied primary keys. Explicit selections
+    remain available for the current page. Record-level invalid data is skipped;
+    database errors roll back the whole eligible batch and its audit snapshots.
+    """
     if request.method != "POST":
-        return redirect("movie_management")
-
-    raw_ids = request.POST.getlist("movie_ids")
-    movie_ids = []
-    for raw_id in raw_ids:
-        try:
-            movie_ids.append(int(raw_id))
-        except (TypeError, ValueError):
-            continue
-    movie_ids = list(dict.fromkeys(movie_ids))
-
-    if not movie_ids:
-        messages.error(request, "Select at least one movie first.")
-        return redirect("movie_management")
-    if len(movie_ids) > 100:
-        messages.error(request, "Select no more than 100 movies in one bulk review.")
         return redirect("movie_management")
 
     form = DownloadRightsReviewForm(request.POST)
@@ -167,38 +170,155 @@ def bulk_review_movie_rights(request):
         messages.error(request, f"Bulk review was not applied. {errors}")
         return redirect("movie_management")
 
-    data = form.cleaned_data
-    movies = list(TelegramMovie.objects.filter(pk__in=movie_ids))
-    if len(movies) != len(movie_ids):
-        messages.error(request, "One or more selected movies could not be found. No changes were made.")
+    all_matching = request.POST.get("select_all_matching") == "1"
+    excluded_ids = []
+    for raw_id in request.POST.getlist("exclude_movie_ids"):
+        try:
+            excluded_ids.append(int(raw_id))
+        except (TypeError, ValueError):
+            continue
+
+    missing_or_malformed = 0
+    if all_matching:
+        selected_queryset = _filter_movie_management_queryset(
+            TelegramMovie.objects.all(),
+            q=request.POST.get("selection_q", ""),
+            category_id=request.POST.get("selection_category", ""),
+            rights_status=request.POST.get("selection_rights_status", ""),
+        ).exclude(pk__in=excluded_ids)
+        eligible_count = selected_queryset.count()
+        selected_count = eligible_count
+    else:
+        parsed_ids = []
+        for raw_id in request.POST.getlist("movie_ids"):
+            try:
+                parsed_ids.append(int(raw_id))
+            except (TypeError, ValueError):
+                missing_or_malformed += 1
+        parsed_ids = list(dict.fromkeys(parsed_ids))
+        selected_queryset = TelegramMovie.objects.filter(pk__in=parsed_ids)
+        found_ids = set(selected_queryset.values_list("pk", flat=True))
+        missing_or_malformed += len(set(parsed_ids) - found_ids)
+        eligible_count = len(found_ids)
+        selected_count = len(parsed_ids) + missing_or_malformed
+
+    if selected_count == 0:
+        messages.error(request, "No matching movies were selected; no changes were made.")
+        return redirect("movie_management")
+    if eligible_count == 0:
+        messages.warning(
+            request,
+            f"Bulk review complete. Selected: {selected_count}; succeeded: 0; skipped: 0; "
+            f"failed: {missing_or_malformed}. No matching records were found.",
+        )
         return redirect("movie_management")
 
+    data = form.cleaned_data
     decision = data["decision"]
     status = {"approve": "approved", "pending": "pending", "reject": "rejected"}[decision]
     authorized = decision == "approve"
     reviewed_at = timezone.now()
     update_fields = [
-        "download_authorized", "download_rights_basis", "download_rights_reference",
-        "download_rights_status", "download_rights_scope", "download_rights_valid_until",
-        "download_rights_review_notes", "download_rights_reviewed_by",
-        "download_rights_reviewed_at", "updated_at",
+        "download_authorized", "download_rights_status", "download_rights_reviewed_by",
+        "download_rights_reviewed_at", "updated_at", "download_rights_basis",
+        "download_rights_reference", "download_rights_scope", "download_rights_valid_until",
+        "download_rights_review_notes",
     ]
 
-    with transaction.atomic():
-        for movie in movies:
-            movie.download_rights_basis = data.get("rights_basis") or ""
-            movie.download_rights_reference = data.get("evidence_reference") or ""
-            movie.download_rights_scope = data.get("distribution_scope") or ""
-            movie.download_rights_valid_until = data.get("valid_until")
-            movie.download_rights_review_notes = (data.get("reviewer_notes") or "").strip()
-            movie.download_rights_reviewed_by = request.user
-            movie.download_rights_reviewed_at = reviewed_at
-            movie.download_rights_status = status
-            movie.download_authorized = authorized
-            movie.save(update_fields=update_fields)
+    succeeded = 0
+    skipped = 0
+    failed = missing_or_malformed
+    skipped_titles = []
+
+    try:
+        with transaction.atomic():
+            locked_movies = selected_queryset.select_for_update().order_by("pk")
+            updates = []
+            audit_rows = []
+            for movie in locked_movies.iterator(chunk_size=500):
+                # Never create a rights decision against a malformed, untitled row.
+                if not (movie.title or "").strip():
+                    skipped += 1
+                    skipped_titles.append(f"ID {movie.pk} (missing title)")
+                    continue
+
+                movie.download_rights_status = status
+                movie.download_authorized = authorized
+                movie.download_rights_reviewed_by = request.user
+                movie.download_rights_reviewed_at = reviewed_at
+
+                # Blank optional fields mean "leave the previously recorded value
+                # intact". This avoids erasing evidence or review notes in a bulk run.
+                if data.get("rights_basis"):
+                    movie.download_rights_basis = data["rights_basis"]
+                if data.get("evidence_reference"):
+                    movie.download_rights_reference = data["evidence_reference"]
+                if data.get("distribution_scope"):
+                    movie.download_rights_scope = data["distribution_scope"].strip()
+                if data.get("valid_until") is not None:
+                    movie.download_rights_valid_until = data["valid_until"]
+                if (data.get("reviewer_notes") or "").strip():
+                    movie.download_rights_review_notes = data["reviewer_notes"].strip()
+
+                movie.updated_at = reviewed_at
+                updates.append(movie)
+                audit_rows.append(DownloadRightsReviewAudit(
+                    movie=movie,
+                    movie_title=movie.title[:255],
+                    decision=decision,
+                    rights_basis=movie.download_rights_basis,
+                    evidence_reference=movie.download_rights_reference,
+                    distribution_scope=movie.download_rights_scope,
+                    valid_until=movie.download_rights_valid_until,
+                    reviewer_notes=movie.download_rights_review_notes,
+                    reviewed_by=request.user,
+                    reviewed_at=reviewed_at,
+                ))
+                if len(updates) >= 500:
+                    TelegramMovie.objects.bulk_update(updates, update_fields, batch_size=500)
+                    DownloadRightsReviewAudit.objects.bulk_create(audit_rows, batch_size=500)
+                    succeeded += len(updates)
+                    updates.clear()
+                    audit_rows.clear()
+
+            if updates:
+                TelegramMovie.objects.bulk_update(updates, update_fields, batch_size=500)
+                DownloadRightsReviewAudit.objects.bulk_create(audit_rows, batch_size=500)
+                succeeded += len(updates)
+
+    except Exception:  # noqa: BLE001 - transaction must fail closed on any persistence error.
+        logger.exception("Bulk download-rights review failed; transaction rolled back")
+        failed += max(eligible_count - skipped, 0)
+        succeeded = 0
+        messages.error(
+            request,
+            f"Bulk review rolled back. Selected: {selected_count}; succeeded: 0; "
+            f"skipped: {skipped}; failed: {failed}. No eligible record changes were kept.",
+        )
+        return redirect("movie_management")
+
+    if skipped_titles:
+        details = "; ".join(skipped_titles[:5])
+        if len(skipped_titles) > 5:
+            details += f"; and {len(skipped_titles) - 5} more"
+    else:
+        details = ""
 
     decision_label = {"approve": "approved", "pending": "marked pending", "reject": "rejected"}[decision]
-    messages.success(request, f"{len(movies)} selected movie(s) {decision_label} in one bulk review.")
+    summary = (
+        f"Bulk rights review complete ({decision_label}). Selected: {selected_count}; "
+        f"succeeded: {succeeded}; skipped: {skipped}; failed: {failed}."
+    )
+    if details:
+        summary += f" Skipped records: {details}."
+    if decision == "approve":
+        summary += " Confirm the supplied evidence and scope cover every selected title."
+    if failed:
+        summary += " Some selected IDs were missing or malformed."
+    if succeeded:
+        messages.success(request, summary)
+    else:
+        messages.warning(request, summary)
     return redirect("movie_management")
 
 
@@ -210,13 +330,19 @@ def review_movie_rights(request, movie_id):
         if form.is_valid():
             data = form.cleaned_data
             decision = data["decision"]
-            movie.download_rights_basis = data.get("rights_basis") or ""
-            movie.download_rights_reference = data.get("evidence_reference") or ""
-            movie.download_rights_scope = data.get("distribution_scope") or ""
-            movie.download_rights_valid_until = data.get("valid_until")
-            movie.download_rights_review_notes = (data.get("reviewer_notes") or "").strip()
+            reviewed_at = timezone.now()
+            if data.get("rights_basis"):
+                movie.download_rights_basis = data["rights_basis"]
+            if data.get("evidence_reference"):
+                movie.download_rights_reference = data["evidence_reference"]
+            if data.get("distribution_scope"):
+                movie.download_rights_scope = data["distribution_scope"].strip()
+            if data.get("valid_until") is not None:
+                movie.download_rights_valid_until = data["valid_until"]
+            if (data.get("reviewer_notes") or "").strip():
+                movie.download_rights_review_notes = data["reviewer_notes"].strip()
             movie.download_rights_reviewed_by = request.user
-            movie.download_rights_reviewed_at = timezone.now()
+            movie.download_rights_reviewed_at = reviewed_at
 
             if decision == "approve":
                 movie.download_rights_status = "approved"
@@ -231,12 +357,26 @@ def review_movie_rights(request, movie_id):
                 movie.download_authorized = False
                 message = f"Rights review for '{movie.title}' remains pending."
 
-            movie.save(update_fields=[
-                "download_authorized", "download_rights_basis", "download_rights_reference",
-                "download_rights_status", "download_rights_scope", "download_rights_valid_until",
-                "download_rights_review_notes", "download_rights_reviewed_by",
-                "download_rights_reviewed_at", "updated_at",
-            ])
+            movie.updated_at = reviewed_at
+            with transaction.atomic():
+                movie.save(update_fields=[
+                    "download_authorized", "download_rights_basis", "download_rights_reference",
+                    "download_rights_status", "download_rights_scope", "download_rights_valid_until",
+                    "download_rights_review_notes", "download_rights_reviewed_by",
+                    "download_rights_reviewed_at", "updated_at",
+                ])
+                DownloadRightsReviewAudit.objects.create(
+                    movie=movie,
+                    movie_title=movie.title[:255],
+                    decision=decision,
+                    rights_basis=movie.download_rights_basis,
+                    evidence_reference=movie.download_rights_reference,
+                    distribution_scope=movie.download_rights_scope,
+                    valid_until=movie.download_rights_valid_until,
+                    reviewer_notes=movie.download_rights_review_notes,
+                    reviewed_by=request.user,
+                    reviewed_at=reviewed_at,
+                )
             messages.success(request, message)
             return redirect("movie_management")
     else:

@@ -20,6 +20,7 @@ from .models import (
     UserActivityEvent,
     ContentRequest,
     PersonalLibraryEntry,
+    DownloadRightsReviewAudit,
 )
 
 admin.site.register(CustomUser, UserAdmin)
@@ -460,3 +461,25 @@ class ContentRequestAdmin(admin.ModelAdmin):
     autocomplete_fields = ("requester", "published_movie")
     readonly_fields = ("submitted_at", "updated_at", "due_at", "requester_notified_at", "notification_channels", "notification_error")
     ordering = ("status", "due_at", "-submitted_at")
+
+
+@admin.register(DownloadRightsReviewAudit)
+class DownloadRightsReviewAuditAdmin(admin.ModelAdmin):
+    list_display = ("movie_title", "decision", "rights_basis", "reviewed_by", "reviewed_at")
+    list_filter = ("decision", "rights_basis", "reviewed_at")
+    search_fields = ("movie_title", "evidence_reference", "distribution_scope", "reviewed_by__username")
+    readonly_fields = (
+        "movie", "movie_title", "decision", "rights_basis", "evidence_reference",
+        "distribution_scope", "valid_until", "reviewer_notes", "reviewed_by",
+        "reviewed_at", "created_at",
+    )
+    ordering = ("-reviewed_at", "-pk")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

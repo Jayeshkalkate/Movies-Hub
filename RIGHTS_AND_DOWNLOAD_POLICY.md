@@ -21,7 +21,7 @@ The application records the staff account and review timestamp. Expired permissi
 
 ## New and existing titles
 
-Do not bulk-approve all existing or future titles based solely on their presence in a Telegram channel. Review existing titles individually. New titles remain discoverable but direct website downloads stay disabled until rights are reviewed. This default is intentional and is covered by a regression test.
+Do not bulk-approve all existing or future titles based solely on their presence in a Telegram channel. Bulk review is an administrative efficiency feature, not an automatic rights determination: only approve records when the evidence and exact distribution scope genuinely cover every selected title. New titles remain discoverable but direct website downloads stay disabled until rights are reviewed. This default is intentional and is covered by a regression test.
 
 ## Operational checks
 
