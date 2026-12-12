@@ -30,3 +30,22 @@ background worker, or scheduled digest service. The website uses the existing
 hosted Render web service and public Telegram post links. Telegram bot update
 processing runs inline in the web service; background queue throughput and
 scheduled digest execution are not provided by this free-only configuration.
+
+## Sharing and automatic metadata enrichment
+
+Movie pages use the browser's native Web Share API where supported. This opens
+whatever compatible share targets are available on the visitor's device. If the
+browser does not support native sharing, MoviesHub displays fallback links for
+WhatsApp, Telegram, Facebook, X, email, and copying the MoviesHub page URL.
+Invitations always share the MoviesHub page URL, never the Telegram source URL.
+
+For existing records, select one or more titles in Django Admin and run
+**Auto-fill missing metadata (catalogue lookup)** from the Actions menu. The
+operation searches the configured metadata catalogues using the title, year,
+caption/description, and filename. It fills only fields for which a catalogue
+returns reliable data and preserves all values already entered by an admin.
+New Telegram channel posts continue to use the existing automatic metadata
+pipeline during ingestion. Some fields (for example editorial availability
+status, homepage featuring, or file-specific source identifiers) cannot be
+reliably inferred from public catalogues and remain admin-controlled. MoviesHub
+does not invent values when a provider has no reliable match.

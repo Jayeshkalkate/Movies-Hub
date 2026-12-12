@@ -1,15 +1,27 @@
 {% extends "base.html" %}
 {% load static humanize custom_filters %}
 
-{% block title %}{{ movie.title }}{% endblock %}
-{% block meta_description %}{{ movie.overview|default:movie.description|truncatewords:25|striptags }}{% endblock %}
-{% block og_title %}{{ movie.title }} | MoviesHub{% endblock %}
-{% block og_type %}video.movie{% endblock %}
-{% block og_description %}{{ movie.overview|default:movie.description|truncatewords:30|striptags }}{% endblock %}
+{% block title %}{{ movie.title }}
+
+{% endblock %}
+{% block meta_description %}{{ movie.overview|default:movie.description|truncatewords:25|striptags }}
+
+{% endblock %}
+{% block og_title %}{{ movie.title }} | MoviesHub
+
+{% endblock %}
+{% block og_type %}video.movie
+
+{% endblock %}
+{% block og_description %}{{ movie.overview|default:movie.description|truncatewords:30|striptags }}
+
+{% endblock %}
 {% block extra_meta %}
 {% if movie.poster %}<meta property="og:image" content="{{ movie.poster }}">{% endif %}
 <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{% url 'movie_detail' movie.id %}">
 <meta name="twitter:card" content="summary_large_image">
+
+
 {% endblock %}
 
 {% block extra_css %}
@@ -32,6 +44,8 @@
 @media(max-width:380px){.mh-movie-hero__inner{grid-template-columns:84px minmax(0,1fr)}.mh-movie-poster{width:84px}.mh-movie-copy h1{font-size:1.38rem}.mh-movie-details{grid-template-columns:1fr}.mh-movie-recommendations__grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.mh-movie-rec{transition:none}}
 </style>
+
+
 {% endblock %}
 
 {% block content %}
@@ -54,7 +68,7 @@
       <div class="mh-movie-hero-actions">
         {% if download_access_allowed %}<a href="{% url 'download_movie' movie.id %}" target="_blank" rel="noopener" class="btn btn-danger"><i class="fas fa-download"></i> Open Telegram to download</a>{% elif user.is_authenticated %}<span class="btn btn-outline-danger disabled" aria-disabled="true"><i class="fas fa-lock"></i> Download access paused</span>{% else %}<a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-danger"><i class="fas fa-user-lock"></i> Sign in to download</a>{% endif %}
         {% if trailer_url %}<a href="{{ trailer_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light"><i class="fas fa-play"></i> Watch trailer</a>{% elif user.is_authenticated %}<a href="{% url 'watch_movie' movie.id %}" class="btn btn-outline-light"><i class="fas fa-search"></i> Find trailer</a>{% else %}<a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-outline-light"><i class="fas fa-sign-in-alt"></i> Sign in to find trailer</a>{% endif %}
-        {% if user.is_authenticated %}<a href="{% url 'add_to_watchlist' movie.id %}" class="btn btn-outline-light"><i class="far fa-bookmark"></i> Save to watchlist</a>{% endif %}<a href="https://t.me/share/url?url={{ request.build_absolute_uri|urlencode }}&text=Discover%20this%20title%20on%20MoviesHub" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light"><i class="fas fa-user-plus"></i> Invite friends to MoviesHub</a>
+        {% if user.is_authenticated %}<a href="{% url 'add_to_watchlist' movie.id %}" class="btn btn-outline-light"><i class="far fa-bookmark"></i> Save to watchlist</a>{% endif %}<button type="button" class="btn btn-outline-light mh-share-movie" data-share-url="{{ request.build_absolute_uri|escape }}" data-share-title="{{ movie.title|escape }}"><i class="fas fa-share-nodes"></i> Share / Invite friends</button>
       </div>
     </div>
   </div>
@@ -118,7 +132,7 @@
           <div class="mh-movie-action-stack">
             {% if trailer_url %}<a href="{{ trailer_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success"><i class="fas fa-play-circle"></i> Watch trailer</a>{% elif user.is_authenticated %}<a href="{% url 'watch_movie' movie.id %}" class="btn btn-outline-secondary"><i class="fas fa-search"></i> Find trailer</a>{% else %}<a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-outline-secondary"><i class="fas fa-sign-in-alt"></i> Sign in to find trailer</a>{% endif %}
             {% if download_access_allowed %}<a href="{% url 'download_movie' movie.id %}" target="_blank" rel="noopener" class="btn btn-danger"><i class="fas fa-download"></i> Open Telegram to download</a>{% elif user.is_authenticated %}<span class="btn btn-outline-danger disabled" aria-disabled="true"><i class="fas fa-lock"></i> Download access paused</span>{% else %}<a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-outline-primary"><i class="fas fa-sign-in-alt"></i> Sign in to download</a>{% endif %}
-            {% if user.is_authenticated %}<a href="{% url 'add_to_watchlist' movie.id %}" class="btn btn-outline-secondary"><i class="far fa-bookmark"></i> Add to watchlist</a>{% endif %}<a href="https://t.me/share/url?url={{ request.build_absolute_uri|urlencode }}&text=Discover%20this%20title%20on%20MoviesHub" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary"><i class="fas fa-user-plus"></i> Invite friends to MoviesHub</a>
+            {% if user.is_authenticated %}<a href="{% url 'add_to_watchlist' movie.id %}" class="btn btn-outline-secondary"><i class="far fa-bookmark"></i> Add to watchlist</a>{% endif %}<button type="button" class="btn btn-outline-secondary mh-share-movie" data-share-url="{{ request.build_absolute_uri|escape }}" data-share-title="{{ movie.title|escape }}"><i class="fas fa-share-nodes"></i> Share / Invite friends</button>
             {% if user.is_staff %}<a href="{% url 'edit_movie' movie.id %}" class="btn btn-outline-secondary"><i class="fas fa-pen"></i> Edit title details</a>{% endif %}
           </div>
           {% if user.is_authenticated and not download_access_allowed %}<p class="mh-movie-action-note">Download access for this MoviesHub account is currently paused by an administrator.</p>{% elif not movie.telegram_file_id %}<p class="mh-movie-action-note">A downloadable source file has not been attached to this title yet.</p>{% elif movie.file_size_bytes and not movie.can_download_from_website %}<p class="mh-movie-action-note">A Telegram post link is required. Add the public post URL in MoviesHub Admin.</p>{% else %}<p class="mh-movie-action-note">Telegram opens the exact source post. Download the file in Telegram, then return to MoviesHub. Share this MoviesHub page with friends to invite them to the platform.</p>{% endif %}
@@ -150,4 +164,51 @@
   {% endif %}
   <div class="d-flex flex-wrap gap-2 mt-4"><a href="{% url 'video_list' %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Back to library</a>{% if user.is_staff %}<a href="{% url 'movie_management' %}" class="btn btn-outline-secondary"><i class="fas fa-gear me-1"></i>Manage movies</a>{% endif %}</div>
 </main>
+
+
+<script>
+(function () {
+  document.querySelectorAll('.mh-share-movie').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const url = button.dataset.shareUrl || window.location.href;
+      const title = button.dataset.shareTitle || document.title;
+      const shareData = { title: title + ' | MoviesHub', text: 'Discover ' + title + ' on MoviesHub.', url };
+      if (navigator.share) {
+        try { await navigator.share(shareData); return; }
+        catch (error) { if (error && error.name === 'AbortError') return; }
+      }
+      const encodedUrl = encodeURIComponent(url);
+      const encodedText = encodeURIComponent(shareData.text);
+      const choices = [
+        ['WhatsApp', 'https://wa.me/?text=' + encodedText + '%20' + encodedUrl],
+        ['Telegram', 'https://t.me/share/url?url=' + encodedUrl + '&text=' + encodedText],
+        ['Facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + encodedUrl],
+        ['X', 'https://twitter.com/intent/tweet?url=' + encodedUrl + '&text=' + encodedText],
+        ['Email', 'mailto:?subject=' + encodeURIComponent(shareData.title) + '&body=' + encodedText + '%0A' + encodedUrl]
+      ];
+      let menu = document.getElementById('mh-share-fallback');
+      if (!menu) {
+        menu = document.createElement('div'); menu.id = 'mh-share-fallback';
+        menu.className = 'd-flex flex-wrap gap-2 mt-2';
+        menu.setAttribute('aria-label', 'Share MoviesHub link');
+        button.insertAdjacentElement('afterend', menu);
+      }
+      menu.replaceChildren();
+      choices.forEach(([label, href]) => {
+        const link = document.createElement('a'); link.href = href; link.textContent = label;
+        link.className = 'btn btn-sm btn-outline-primary';
+        if (!href.startsWith('mailto:')) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+        menu.appendChild(link);
+      });
+      const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copy link';
+      copy.className = 'btn btn-sm btn-outline-secondary';
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(url); copy.textContent = 'Copied'; }
+        catch (_) { window.prompt('Copy this MoviesHub link:', url); }
+      });
+      menu.appendChild(copy);
+    });
+  });
+})();
+</script>
 {% endblock %}

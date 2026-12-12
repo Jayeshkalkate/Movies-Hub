@@ -163,8 +163,96 @@ class TMDBMovieAdmin(admin.ModelAdmin):
 # TELEGRAM MOVIE
 # =====================================================
 
+def autofill_missing_movie_metadata(modeladmin, request, queryset):
+    """Fill only missing factual fields from configured catalogues and source text.
+
+    Existing admin-entered values are never overwritten. Fields without a
+    trustworthy provider/source value remain empty rather than being guessed.
+    """
+    from metadata.manager import get_manager
+    from django.utils.dateparse import parse_date
+
+    manager = get_manager()
+    updated = 0
+    failed = 0
+    for movie in queryset.iterator():
+        source_text = "\n".join(filter(None, [
+            movie.title, str(movie.year or ""), movie.description,
+            movie.download_filename, movie.quality, movie.language,
+        ]))
+        try:
+            data = manager._sync_process(source_text, filename=movie.download_filename or None)
+        except Exception:
+            failed += 1
+            continue
+        if not data:
+            failed += 1
+            continue
+
+        changed = []
+        mapping = {
+            "year": "year", "quality": "quality", "poster": "poster",
+            "backdrop": "banner", "overview": "overview",
+            "runtime": "duration", "rating": "rating",
+            "external_id": "tmdb_id", "season": "season",
+            "episode": "episode", "trailer_url": "trailer_url",
+        }
+        for source, target in mapping.items():
+            value = data.get(source)
+            current = getattr(movie, target)
+            if current in (None, "", 0) and value not in (None, "", 0):
+                if target in {"year", "duration", "tmdb_id", "season", "episode"}:
+                    try: value = int(value)
+                    except (TypeError, ValueError): continue
+                if target == "rating":
+                    try: value = float(value)
+                    except (TypeError, ValueError): continue
+                setattr(movie, target, value)
+                changed.append(target)
+
+        release_date = data.get("release_date")
+        if not movie.release_date and release_date:
+            parsed = parse_date(str(release_date))
+            if parsed:
+                movie.release_date = parsed
+                changed.append("release_date")
+
+        languages = data.get("languages") or []
+        if not movie.language and languages:
+            movie.language = ", ".join(str(item) for item in languages)[:50]
+            changed.append("language")
+        genres = data.get("genres") or []
+        if not movie.genres and genres:
+            if isinstance(genres, str): genres = [genres]
+            movie.genres = ", ".join(str(item) for item in genres)[:500]
+            changed.append("genres")
+        tags = data.get("tags") or []
+        if not movie.tags and tags:
+            if isinstance(tags, str): tags = [tags]
+            movie.tags = ", ".join(str(item) for item in tags)[:500]
+            changed.append("tags")
+
+        detected_type = str(data.get("content_type") or "").lower()
+        if detected_type in {"movie", "series", "anime", "documentary", "tvshow"} and movie.content_type == "movie" and detected_type != "movie":
+            movie.content_type = detected_type
+            changed.append("content_type")
+
+        if changed:
+            movie.save(update_fields=list(dict.fromkeys(changed + ["updated_at"])))
+            updated += 1
+
+    modeladmin.message_user(
+        request,
+        f"Metadata enrichment finished: {updated} title(s) updated; {failed} title(s) had no reliable match or lookup failed. Existing values were preserved.",
+        level=messages.SUCCESS if updated else messages.WARNING,
+    )
+autofill_missing_movie_metadata.short_description = "Auto-fill missing metadata (catalogue lookup)"
+
+
 @admin.register(TelegramMovie)
 class TelegramMovieAdmin(admin.ModelAdmin):
+    actions = (autofill_missing_movie_metadata,)
+
     list_display = (
         "title",
         "rating",
