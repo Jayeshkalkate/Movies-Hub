@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from urllib.parse import urlsplit
 from datetime import timedelta
 from time import monotonic
 
@@ -178,7 +179,7 @@ def movie_detail(request, movie_id):
     # Keep the Download action visible to signed-in users even when the source
     # file is missing or exceeds the hosted Bot API limit. The endpoint reports
     # the precise reason instead of silently hiding the action.
-    download_available = bool(movie.get_telegram_download_file_ids())
+    download_available = bool(movie.telegram_message_link)
 
     # Which cinematic universe(s) is this movie part of? Used to show
     # "Part of <Universe>" chips that link back to the multiverse page.
@@ -458,6 +459,35 @@ def video_list(request):
 
 @login_required
 def download_movie(request, movie_id):
+    """Open the exact Telegram source post; Telegram handles media delivery.
+
+    This free-tier flow does not proxy or stage the media on Render. The
+    configured post URL must be a Telegram link entered by an administrator.
+    """
+    if not can_access_telegram_content(request.user):
+        messages.warning(request, "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.")
+        return redirect("home")
+
+    movie = get_object_or_404(TelegramMovie, id=movie_id)
+    post_url = (movie.telegram_message_link or "").strip()
+    parsed = urlsplit(post_url)
+    allowed_hosts = {"t.me", "www.t.me", "telegram.me", "www.telegram.me"}
+    if parsed.scheme != "https" or parsed.hostname not in allowed_hosts or not parsed.path.strip("/"):
+        messages.error(request, "A valid public Telegram post link has not been configured for this title yet.")
+        return redirect("movie_detail", movie_id=movie.id)
+
+    try:
+        record_user_activity(
+            request.user, "movie_download", f"Opened Telegram download: {movie.title}",
+            metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
+        )
+        TelegramMovie.objects.filter(pk=movie.pk).update(downloads=F("downloads") + 1)
+    except Exception:  # noqa: BLE001 - analytics must not block redirect
+        logger.warning("Could not record Telegram post open for movie %s", movie.pk)
+
+    return HttpResponseRedirect(post_url)
+
+
     """Start the browser download directly; the source transfer stays server-side."""
     if not can_access_telegram_content(request.user):
         messages.warning(request, "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.")
