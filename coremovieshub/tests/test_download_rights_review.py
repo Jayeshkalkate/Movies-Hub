@@ -17,6 +17,19 @@ class DownloadRightsReviewTests(TestCase):
         self.movie = TelegramMovie.objects.create(title="Rights Review Example", channel=self.channel, telegram_file_id="file-id")
         self.client.force_login(self.staff)
 
+    def test_new_titles_are_not_auto_approved_for_website_downloads(self):
+        # This also covers titles created by the Telegram ingestion path because
+        # it creates TelegramMovie records without setting rights fields.
+        movie = TelegramMovie.objects.create(
+            title="Newly Ingested Example",
+            channel=self.channel,
+            telegram_file_id="new-file-id",
+        )
+        self.assertEqual(movie.download_rights_status, "not_reviewed")
+        self.assertFalse(movie.download_authorized)
+        self.assertFalse(movie.download_rights_verified)
+        self.assertFalse(movie.has_download)
+
     def test_dashboard_shows_rights_review_queue(self):
         response = self.client.get(reverse("admin_dashboard"))
         self.assertEqual(response.status_code, 200)
