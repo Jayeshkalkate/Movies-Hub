@@ -22,6 +22,7 @@ import json
 import logging
 import os
 from datetime import timedelta
+from time import monotonic
 
 import requests
 from asgiref.sync import async_to_sync
@@ -127,6 +128,7 @@ def movie_detail(request, movie_id):
     can render "Part of <Universe>" badges that link back to the
     multiverse pages.
     """
+    started_at = monotonic()
     movie = get_object_or_404(
         TelegramMovie.objects.select_related("category", "channel"),
         id=movie_id,
@@ -135,10 +137,13 @@ def movie_detail(request, movie_id):
     verification = None
     if request.user.is_authenticated:
         verification, _ = MembershipVerification.objects.get_or_create(user=request.user)
-        record_user_activity(
-            request.user, "movie_viewed", f"Viewed movie: {movie.title}",
-            metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
-        )
+        try:
+            record_user_activity(
+                request.user, "movie_viewed", f"Viewed movie: {movie.title}",
+                metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
+            )
+        except Exception:  # noqa: BLE001 - optional analytics must not break pages
+            logger.exception("Could not record movie view activity for movie %s", movie.pk)
 
     # Increment view counter (atomic)
     TelegramMovie.objects.filter(id=movie.id).update(views=F("views") + 1)
@@ -146,14 +151,14 @@ def movie_detail(request, movie_id):
 
     # Recommendations are best-effort — never block the page
     try:
-        recommendations = get_recommendations(movie, limit=8)
+        recommendations = get_recommendations(movie, limit=8, use_ai=False)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Recommendations failed for movie %s: %s", movie.id, exc)
         recommendations = []
 
     # Optional legal availability and user-specific rating data.
     try:
-        watch_options = get_watch_options(movie)
+        watch_options = get_watch_options(movie, allow_network=False)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Watch-provider lookup failed for movie %s: %s", movie.id, exc)
         watch_options = {
@@ -165,8 +170,10 @@ def movie_detail(request, movie_id):
 
     rating_summary, user_rating = _load_movie_rating_context(movie, request.user)
 
-    # Trailer — movie's own field wins, TMDB is fallback.
-    trailer_url = _resolve_trailer_url(movie)
+    # Movie detail must not make live TMDB/YouTube requests. Use data already
+    # stored in the database; trailer discovery remains available on the
+    # explicit Watch Trailer action so it cannot delay normal page rendering.
+    trailer_url = _resolve_trailer_url(movie, auto_fetch=False)
 
     # Downloads stay inside MoviesHub. Larger files require a configured
     # self-hosted Telegram Bot API server; we never silently redirect users
@@ -187,7 +194,7 @@ def movie_detail(request, movie_id):
     except Exception:  # noqa: BLE001
         universes = []
 
-    return render(
+    response = render(
         request,
         "movies/movie_detail.html",
         {
@@ -204,6 +211,12 @@ def movie_detail(request, movie_id):
             "universes": universes,
         },
     )
+    logger.info(
+        "movie_detail served movie_id=%s duration_ms=%.1f",
+        movie.pk,
+        (monotonic() - started_at) * 1000,
+    )
+    return response
 
 
 @login_required
@@ -841,7 +854,7 @@ def search_movies(request):
     )
 
 
-def _resolve_trailer_url(movie: TelegramMovie) -> str:
+def _resolve_trailer_url(movie: TelegramMovie, *, auto_fetch: bool = True) -> str:
     """
     Return the best trailer URL for a movie.
 
@@ -869,7 +882,9 @@ def _resolve_trailer_url(movie: TelegramMovie) -> str:
             if url:
                 return url
 
-    # 3. Auto-fetch + cache.
+    # 3. Auto-fetch + cache (only on an explicit action, never on page load).
+    if not auto_fetch:
+        return ""
     try:
         from coremovieshub.services.trailer_finder import find_and_cache_trailer
         return find_and_cache_trailer(movie)

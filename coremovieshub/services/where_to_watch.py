@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 CACHE_TTL = 60 * 60 * 6
 
 
-def get_watch_options(movie):
+def get_watch_options(movie, *, allow_network=True):
     """Return region-specific provider groups and a JustWatch search fallback.
 
     TMDB watch-provider data is optional. When no API key or provider data is
@@ -40,6 +40,11 @@ def get_watch_options(movie):
     cached = cache.get(cache_key)
     if cached is not None:
         result.update(cached)
+        return result
+
+    # Detail pages can request cached-only data to avoid waiting for a third-
+    # party provider API. The JustWatch search fallback remains available.
+    if not allow_network:
         return result
 
     try:

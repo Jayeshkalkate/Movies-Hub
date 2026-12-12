@@ -39,8 +39,10 @@ _EMPTY_TTL = 60 * 5          # shorter TTL for "no results" to avoid stale empti
 # Cache helpers
 # ---------------------------------------------------------------------------
 
-def _cache_key(movie_id: int, limit: int) -> str:
-    return f"recs:{movie_id}:{limit}"
+def _cache_key(movie_id: int, limit: int, use_ai: bool = True) -> str:
+    # Keep rule-only detail-page results separate from AI-ranked results.
+    ranking_mode = "ai" if use_ai else "fast"
+    return f"recs:v2:{ranking_mode}:{movie_id}:{limit}"
 
 
 def _first_term(value: str | None) -> str | None:
@@ -72,7 +74,8 @@ def invalidate_recommendations(movie_id: int | None = None) -> None:
 
     # We don't know which `limit` was used – clear the common ones.
     for limit in (6, 8, 10, 12):
-        cache.delete(_cache_key(movie_id, limit))
+        cache.delete(_cache_key(movie_id, limit, use_ai=True))
+        cache.delete(_cache_key(movie_id, limit, use_ai=False))
 
 
 # ---------------------------------------------------------------------------
@@ -82,6 +85,8 @@ def invalidate_recommendations(movie_id: int | None = None) -> None:
 def get_recommendations(
     movie: TelegramMovie,
     limit: int = 8,
+    *,
+    use_ai: bool = True,
 ) -> List[TelegramMovie]:
     """
     Return up to `limit` TelegramMovie objects related to `movie`.
@@ -93,7 +98,7 @@ def get_recommendations(
         return []
 
     # ---- Cache lookup ----
-    key = _cache_key(movie.pk, limit)
+    key = _cache_key(movie.pk, limit, use_ai=use_ai)
     cached_ids = cache.get(key)
     if cached_ids is not None:
         try:
@@ -133,7 +138,9 @@ def get_recommendations(
         candidates = []
 
     # ---- 2. Optional Gemini re-rank ----
-    if len(candidates) > 1:
+    # Movie detail pages pass use_ai=False so an external AI API timeout can
+    # never hold up a normal page request. Search can still opt into AI ranking.
+    if use_ai and len(candidates) > 1:
         try:
             query = (
                 f"Movies similar in theme, mood, and genre to "
