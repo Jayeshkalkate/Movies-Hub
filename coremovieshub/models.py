@@ -223,6 +223,17 @@ class TelegramChannel(models.Model):
         help_text="Telegram Channel ID (Example: -1001234567890)"
     )
 
+    public_username = models.CharField(
+        max_length=32,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=(
+            "Public Telegram channel username without @. It is populated automatically "
+            "from channel posts or by the sync_telegram_channel_links command."
+        ),
+    )
+
     category = models.OneToOneField(
         Category,
         on_delete=models.CASCADE,
@@ -236,6 +247,26 @@ class TelegramChannel(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.category.name})"
+
+    def get_message_url(self, message_id):
+        """Return the canonical post URL, preferring a public username when available."""
+        import re
+
+        try:
+            clean_message_id = int(message_id)
+        except (TypeError, ValueError):
+            return ""
+        if clean_message_id <= 0:
+            return ""
+
+        username = str(self.public_username or "").strip().lstrip("@")
+        if re.fullmatch(r"[A-Za-z0-9_]{5,32}", username):
+            return f"https://t.me/{username}/{clean_message_id}"
+
+        chat_id = str(self.chat_id or "").strip()
+        if chat_id.startswith("-100") and chat_id[4:].isdigit():
+            return f"https://t.me/c/{chat_id[4:]}/{clean_message_id}"
+        return ""
 
 
 # =====================================================
@@ -778,22 +809,45 @@ class TelegramMovie(models.Model):
         return [self.telegram_file_id] if self.telegram_file_id else []
 
     def get_telegram_message_url(self) -> str:
-        """Return a trusted Telegram post URL, deriving a private-channel URL if possible.
+        """Return the canonical Telegram post URL for this title.
 
         The website never proxies a media file. It sends the member to the original
         Telegram post, where Telegram handles file size, delivery and account access.
         """
+        import re
         from urllib.parse import urlsplit
+
+        # Public channel posts must use t.me/<username>/<message_id>. The private
+        # t.me/c/... form can fail for visitors who are not already channel members.
+        if self.telegram_message_id and self.channel_id:
+            try:
+                public_url = self.channel.get_message_url(self.telegram_message_id)
+            except (AttributeError, TelegramChannel.DoesNotExist):
+                public_url = ""
+            if public_url and "/c/" not in urlsplit(public_url).path:
+                return public_url
 
         stored_url = (self.telegram_message_link or "").strip()
         if stored_url:
             try:
                 parsed = urlsplit(stored_url)
                 hostname = (parsed.hostname or "").lower()
+                parts = [part for part in parsed.path.split("/") if part]
+                is_private_post = (
+                    len(parts) == 3
+                    and parts[0] == "c"
+                    and parts[1].isdigit()
+                    and parts[2].isdigit()
+                )
+                is_public_post = (
+                    len(parts) == 2
+                    and bool(re.fullmatch(r"[A-Za-z0-9_]{5,32}", parts[0]))
+                    and parts[1].isdigit()
+                )
                 if (
                     parsed.scheme.lower() == "https"
                     and hostname in {"t.me", "telegram.me"}
-                    and len([part for part in parsed.path.split("/") if part]) >= 2
+                    and (is_private_post or is_public_post)
                     and not parsed.username
                     and not parsed.password
                     and parsed.port in (None, 443)
@@ -803,13 +857,11 @@ class TelegramMovie(models.Model):
                 # Invalid ports / malformed URLs are ignored; a safe fallback may exist.
                 pass
 
-        message_id = self.telegram_message_id
-        if not message_id or not self.channel_id:
-            return ""
-
-        chat_id = str(self.channel.chat_id or "").strip()
-        if chat_id.startswith("-100") and chat_id[4:].isdigit():
-            return f"https://t.me/c/{chat_id[4:]}/{message_id}"
+        if self.telegram_message_id and self.channel_id:
+            try:
+                return self.channel.get_message_url(self.telegram_message_id)
+            except (AttributeError, TelegramChannel.DoesNotExist):
+                return ""
         return ""
 
     @property

@@ -74,7 +74,6 @@ class TelegramMovieUploadForm(forms.ModelForm):
             "season",
             "episode",
             "tags",
-            "is_featured",
         ]
 
         widgets = {
@@ -134,9 +133,6 @@ class TelegramMovieUploadForm(forms.ModelForm):
                     "class": "form-control",
                     "placeholder": "action, thriller, bollywood",
                 }
-            ),
-            "is_featured": forms.CheckboxInput(
-                attrs={"class": "form-check-input"}
             ),
         }
 
@@ -227,7 +223,6 @@ class TelegramMovieEditForm(forms.ModelForm):
             "season",
             "episode",
             "tags",
-            "is_featured",
             "status",
             "download_filename",
         ]

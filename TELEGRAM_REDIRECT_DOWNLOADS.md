@@ -11,7 +11,9 @@ MoviesHub does not call Telegram `getFile`, create download jobs, proxy media by
 
 ## Telegram post URL
 
-The app uses the stored `telegram_message_link` only when it is an HTTPS URL on `t.me` or `telegram.me`. When that value is missing or unsafe, the app can derive a private-channel message URL from a `-100...` channel ID and a stored Telegram message ID. If neither is available, the download button stays unavailable until the post link is recorded.
+Public channels use the direct post format `https://t.me/<username>/<message_id>`. The username is learned automatically from new channel posts and bot/admin uploads. For titles already imported before the username field existed, run `python manage.py sync_telegram_channel_links` after deploying migration `0021_telegramchannel_public_username`; the bot must have access to each channel for Telegram's `getChat` method to return its username.
+
+Private channels use `https://t.me/c/<internal_channel_id>/<message_id>`. The app accepts only Telegram post URLs with a valid username/message ID or private channel/message ID structure; other stored URLs are ignored. If neither a valid stored post URL nor a resolvable channel/message ID exists, the download button stays unavailable until the post destination is fixed.
 
 For private channels, the user must have access to the Telegram channel to view/download the post. MoviesHub does not bypass Telegram membership or file-delivery restrictions.
 
@@ -27,12 +29,18 @@ The old website-stream and file-job URLs are retained for compatibility but no l
 
 ## Deployment
 
-Migration `0020_telegram_distribution_scope_help_text` synchronizes the updated rights-field help text; it does not alter or delete movie content. Deploy the application and run:
+Deploy the application and run:
 
 ```bash
+python manage.py migrate
+python manage.py sync_telegram_channel_links
+python manage.py update_featured
 python manage.py check
 python manage.py test coremovieshub.tests.test_download_access
 python manage.py test coremovieshub.tests.test_download_rights_review
+python manage.py test coremovieshub.tests.test_automatic_featured
 ```
+
+The featured-title list is calculated automatically and refreshed when catalogue rows are created, updated or deleted. The Render build also initializes the featured flags during deployment.
 
 The private download gateway is no longer required for this flow. `TELEGRAM_LOCAL_API_ENABLED` may still be used if the bot itself depends on a Local Bot API server; in that case, `TELEGRAM_API_HOST` or `TELEGRAM_API_BASE_URL` is still required. Gateway URL/token variables are not required by website download clicks.

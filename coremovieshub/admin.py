@@ -85,13 +85,17 @@ class TelegramChannelAdmin(admin.ModelAdmin):
     list_display = (
         "name",
         "chat_id",
+        "public_username",
         "category",
     )
 
     search_fields = (
         "name",
         "chat_id",
+        "public_username",
     )
+
+    fields = ("name", "chat_id", "public_username", "category")
 
     list_filter = (
         "category",
@@ -253,6 +257,7 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "download_rights_review_notes",
         "download_rights_reviewed_by",
         "download_rights_reviewed_at",
+        "is_featured",
     )
 
     list_per_page = 100
@@ -263,9 +268,8 @@ class TelegramMovieAdmin(admin.ModelAdmin):
 
     date_hierarchy = "created_at"
 
-    list_editable = (
-        "is_featured",
-    )
+    # Homepage featured status is calculated automatically from engagement,
+    # rating and recency. Staff do not need to curate this flag manually.
 
     # Organise the change form so the "trailer" and "download" fields
     # sit clearly apart from the rest of the metadata.

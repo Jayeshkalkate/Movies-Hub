@@ -77,6 +77,25 @@ class MovieDownloadAccessTests(TestCase):
         self.movie.refresh_from_db()
         self.assertEqual(self.movie.downloads, 1)  # click-through count, not a confirmed file transfer
 
+    def test_public_channel_redirect_uses_public_message_url(self):
+        self.channel.public_username = "movieshub_public"
+        self.channel.save(update_fields=["public_username"])
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse("download_movie", args=[self.movie.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "https://t.me/movieshub_public/42")
+
+    def test_invalid_channel_username_cannot_create_an_external_redirect(self):
+        self.channel.public_username = "https://attacker.example"
+        self.channel.save(update_fields=["public_username"])
+
+        self.assertEqual(
+            self.movie.get_telegram_message_url(),
+            "https://t.me/c/1234567890/42",
+        )
+
     def test_download_click_does_not_need_a_bot_file_id(self):
         self.movie.telegram_file_id = ""
         self.movie.telegram_file_parts = []

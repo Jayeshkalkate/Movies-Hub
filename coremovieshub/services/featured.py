@@ -1,39 +1,35 @@
 """Automatic featured-title selection for the MoviesHub homepage."""
 
+from django.db import transaction
 from django.db.models import F
 
 from coremovieshub.models import TelegramMovie
 
 
 def get_homepage_featured_movies(limit=8):
-    """Prefer owner-curated picks, then automatically fill from the live catalogue.
+    """Select homepage features automatically, without requiring admin curation.
 
-    If no titles have been manually marked as featured, the homepage still has a
-    featured row. The fallback favours engagement, then rating and recency, and
-    excludes upcoming records so the spotlight reflects content actually present.
+    The ranking favours real catalogue engagement, then rating and recency. Upcoming
+    records are excluded so the spotlight reflects titles already in the library.
     """
     limit = max(1, min(int(limit or 8), 20))
-    base = TelegramMovie.objects.select_related("category", "channel")
-    curated = list(
-        base.filter(is_featured=True).order_by("-views", F("rating").desc(nulls_last=True), "-created_at")[:limit]
+    return list(
+        TelegramMovie.objects.select_related("category", "channel")
+        .exclude(status="upcoming")
+        .order_by("-views", F("rating").desc(nulls_last=True), "-created_at", "-pk")[:limit]
     )
-    selected_ids = [movie.pk for movie in curated]
-    remaining = limit - len(curated)
-    if remaining > 0:
-        automatic = list(
-            base.exclude(pk__in=selected_ids)
-            .exclude(status="upcoming")
-            .order_by("-views", F("rating").desc(nulls_last=True), "-created_at")[:remaining]
-        )
-        curated.extend(automatic)
-    return curated
 
 
 def update_featured_movies(limit=8):
-    """Retain the old management command API; auto-pick available best performers."""
+    """Persist the current automatic selection to the is_featured display flag."""
     current = get_homepage_featured_movies(limit=limit)
     current_ids = [movie.pk for movie in current]
-    TelegramMovie.objects.update(is_featured=False)
-    if current_ids:
-        TelegramMovie.objects.filter(pk__in=current_ids).update(is_featured=True)
+    with transaction.atomic():
+        TelegramMovie.objects.filter(is_featured=True).exclude(pk__in=current_ids).update(
+            is_featured=False
+        )
+        if current_ids:
+            TelegramMovie.objects.filter(pk__in=current_ids).exclude(is_featured=True).update(
+                is_featured=True
+            )
     return current

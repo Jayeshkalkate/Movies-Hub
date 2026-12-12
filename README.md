@@ -226,3 +226,7 @@ To fill missing fields on existing movie/series records, see
 service Shell after checking the dry-run output. It preserves existing values
 and only fills fields supported by the configured catalogues, upload captions,
 filenames, or stored Telegram file-size data.
+
+## Telegram post redirects and automatic featured titles
+
+The website's Telegram handoff opens the specific channel post rather than transferring media through the MoviesHub server. Public channel post URLs are resolved through each channel's public Telegram username. After deploying migration `0021_telegramchannel_public_username`, run `python manage.py sync_telegram_channel_links` once to repair links for already-imported titles (requires `TELEGRAM_BOT_TOKEN` and bot access to the channels). The homepage automatically chooses featured titles using views, rating and recency; staff no longer need to set the featured flag manually. See `TELEGRAM_PUBLIC_LINKS_AND_AUTO_FEATURED.md` for details.

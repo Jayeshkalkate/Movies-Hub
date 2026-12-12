@@ -121,10 +121,12 @@ def _save_movie(channel: TelegramChannel, message, metadata: dict):
 
     NOTE: telegram_file_id is deliberately left empty – see module docstring.
     """
-    chat_id = str(channel.chat_id).lstrip("-")
-    if chat_id.startswith("100"):
-        chat_id = chat_id[3:]
-    link = f"https://t.me/c/{chat_id}/{message.id}"
+    message_chat = getattr(message, "chat", None)
+    chat_username = getattr(message_chat, "username", None)
+    if chat_username:
+        channel.public_username = str(chat_username).strip().lstrip("@")
+        channel.save(update_fields=["public_username"])
+    link = channel.get_message_url(message.id)
 
     # ---- file size & duration via Telethon's convenience object ----
     size_bytes: Optional[int] = None

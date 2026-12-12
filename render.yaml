@@ -2,7 +2,7 @@ services:
   - type: web
     name: movieshub
     runtime: python
-    buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py collectstatic --noinput && (python manage.py set_webhook || echo 'set_webhook skipped')
+    buildCommand: pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py update_featured && python manage.py collectstatic --noinput && (python manage.py set_webhook || echo 'set_webhook skipped')
     startCommand: gunicorn movieshub.wsgi:application --config gunicorn.conf.py
     healthCheckPath: /healthz/
     envVars:
