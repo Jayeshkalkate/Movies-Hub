@@ -20,6 +20,8 @@ class SiteReliabilityTests(TestCase):
         movie = TelegramMovie(
             telegram_file_id="test-file-id",
             file_size_bytes=25 * 1024 * 1024,
+            download_authorized=True,
+            download_rights_basis="permission",
         )
         self.assertFalse(movie.can_download_from_website)
         movie.file_size_bytes = 5 * 1024 * 1024
@@ -33,6 +35,8 @@ class SiteReliabilityTests(TestCase):
         movie = TelegramMovie(
             telegram_file_id="test-file-id",
             file_size_bytes=9 * 1024 * 1024 * 1024,
+            download_authorized=True,
+            download_rights_basis="permission",
         )
         self.assertTrue(movie.can_download_from_website)
         self.assertTrue(movie.has_download)
@@ -45,5 +49,7 @@ class SiteReliabilityTests(TestCase):
         movie = TelegramMovie(
             telegram_file_id="test-file-id",
             file_size_bytes=9 * 1024 * 1024 * 1024,
+            download_authorized=True,
+            download_rights_basis="permission",
         )
         self.assertFalse(movie.can_download_from_website)

@@ -28,20 +28,29 @@
   <!-- Search form -->
   <div class="card shadow-sm mb-4 rounded-4 border-0">
     <div class="card-body">
-      <form method="get" action="{% url 'search_movies' %}" class="row g-3">
-        <div class="col-md-9">
-          <div class="input-group">
-            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-            <input type="text" name="q" class="form-control"
-                   placeholder="Search movies, genres, actors..."
-                   value="{{ query }}" autocomplete="off">
-          </div>
+      <form method="get" action="{% url 'search_movies' %}" class="row g-2">
+        <div class="col-12">
+          <label class="visually-hidden" for="search-query">Search titles</label>
+          <input id="search-query" type="search" name="q" class="form-control"
+                 placeholder="Describe a movie, genre, theme or language..."
+                 value="{{ query }}" autocomplete="off">
         </div>
-        <div class="col-md-3">
-          <button type="submit" class="btn btn-primary w-100">
-            <i class="bi bi-search"></i> Search
-          </button>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="search-type">Type</label>
+          <select id="search-type" name="content_type" class="form-select"><option value="">All types</option>
+            {% for value, label in content_type_choices %}<option value="{{ value }}" {% if current_content_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
         </div>
+        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="search-genre">Genre</label><input id="search-genre" name="genre" class="form-control" value="{{ current_genre }}" placeholder="e.g. sci-fi"></div>
+        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="search-language">Language</label><input id="search-language" name="language" class="form-control" value="{{ current_language }}" placeholder="e.g. Hindi"></div>
+        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="search-quality">Quality</label><input id="search-quality" name="quality" class="form-control" value="{{ current_quality }}" placeholder="1080p"></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-1" for="search-year-from">Year from</label><input id="search-year-from" type="number" min="1880" max="2200" name="year_from" class="form-control" value="{{ current_year_from }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-1" for="search-year-to">Year to</label><input id="search-year-to" type="number" min="1880" max="2200" name="year_to" class="form-control" value="{{ current_year_to }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-1" for="search-rating">Minimum rating</label><input id="search-rating" type="number" min="0" max="10" step="0.1" name="rating_min" class="form-control" value="{{ current_rating_min }}" placeholder="7.0"></div>
+        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="search-sort">Sort by</label><select id="search-sort" name="sort" class="form-select">
+          <option value="relevance" {% if current_sort == 'relevance' %}selected{% endif %}>Relevance</option><option value="newest" {% if current_sort == 'newest' %}selected{% endif %}>Recently added</option><option value="oldest" {% if current_sort == 'oldest' %}selected{% endif %}>Oldest added</option><option value="popular" {% if current_sort == 'popular' %}selected{% endif %}>Most viewed</option><option value="rating" {% if current_sort == 'rating' %}selected{% endif %}>Highest rated</option><option value="title" {% if current_sort == 'title' %}selected{% endif %}>Title A–Z</option>
+        </select></div>
+        <div class="col-12 d-flex justify-content-end gap-2"><a href="{% url 'search_movies' %}" class="btn btn-outline-secondary">Reset</a><button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> Search</button></div>
       </form>
     </div>
   </div>

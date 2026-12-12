@@ -19,9 +19,20 @@ from .models import (
     TelegramWebhookUpdate,
     UserActivityEvent,
     ContentRequest,
+    PersonalLibraryEntry,
 )
 
 admin.site.register(CustomUser, UserAdmin)
+
+
+@admin.register(PersonalLibraryEntry)
+class PersonalLibraryEntryAdmin(admin.ModelAdmin):
+    list_display = ("user", "movie", "status", "updated_at")
+    list_filter = ("status", "updated_at")
+    search_fields = ("user__username", "movie__title")
+    autocomplete_fields = ("user", "movie")
+    readonly_fields = ("created_at", "updated_at")
+
 
 
 @admin.register(Category)
@@ -186,7 +197,8 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "language",
         "has_tmdb",          # Custom boolean indicator
         "has_trailer",       # NEW: shows whether the trailer button will work
-        "has_download",      # NEW: shows whether the download button will work
+        "has_download",      # Rights-approved website download availability
+        "download_authorized",
         "slug",
         "content_type",
         "category",
@@ -206,6 +218,8 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "year",
         "status",
         "language",
+        "download_authorized",
+        "download_rights_basis",
         "created_at",
     )
 
@@ -214,6 +228,7 @@ class TelegramMovieAdmin(admin.ModelAdmin):
         "description",
         "tags",
         "trailer_url",
+        "download_rights_reference",
     )
 
     prepopulated_fields = {
@@ -262,11 +277,21 @@ class TelegramMovieAdmin(admin.ModelAdmin):
                 "tags", "genres", "status", "is_featured",
             )
         }),
-        ("Telegram source", {
+        ("Telegram source (internal)", {
             "fields": (
                 "telegram_message_id", "telegram_message_link",
                 "telegram_file_id", "telegram_file_parts", "download_filename", "file_size", "file_size_bytes",
             )
+        }),
+        ("Website distribution permission", {
+            "description": (
+                "Direct website delivery is disabled by default. Enable it only after "
+                "verifying that MoviesHub has distribution rights. Telegram availability "
+                "does not establish permission."
+            ),
+            "fields": (
+                "download_authorized", "download_rights_basis", "download_rights_reference",
+            ),
         }),
         ("TMDB", {
             "classes": ("collapse",),
@@ -298,15 +323,10 @@ class TelegramMovieAdmin(admin.ModelAdmin):
             ).exclude(trailer_key="").exists()
         return False
 
-    @admin.display(boolean=True, description="Download")
+    @admin.display(boolean=True, description="Approved download")
     def has_download(self, obj):
-        """
-        True when a Telegram post link exists or the website can retrieve
-        the Telegram file through the configured Bot API download path.
-        """
-        if obj.telegram_message_link:
-            return True
-        return bool(obj.telegram_file_id and obj.can_download_from_website)
+        """Only report website downloads when permission and delivery are configured."""
+        return obj.has_download
 
 
 # =====================================================

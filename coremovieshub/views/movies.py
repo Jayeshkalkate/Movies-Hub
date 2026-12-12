@@ -21,7 +21,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-from urllib.parse import urlsplit
 from datetime import timedelta
 from time import monotonic
 
@@ -45,6 +44,7 @@ from django.http import (
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from telegram import Bot, Update
@@ -67,6 +67,7 @@ from ..models import (
     TMDBMovie,
     UniverseMembership,
     WatchList,
+    PersonalLibraryEntry,
 )
 from ..services.gemini_search import (
     parse_query_to_filters,
@@ -169,13 +170,9 @@ def movie_detail(request, movie_id):
     # explicit Watch Trailer action so it cannot delay normal page rendering.
     trailer_url = _resolve_trailer_url(movie, auto_fetch=False)
 
-    # Downloads stay inside MoviesHub. Larger files require a configured
-    # self-hosted Telegram Bot API server; we never silently redirect users
-    # to a Telegram channel post.
-    # Keep the Download action visible to signed-in users even when the source
-    # file is missing or exceeds the hosted Bot API limit. The endpoint reports
-    # the precise reason instead of silently hiding the action.
-    download_available = bool(movie.telegram_message_link)
+    # Direct downloads are shown only for titles with an explicit, documented
+    # distribution-rights approval and a technically available website path.
+    download_available = bool(movie.download_rights_verified and movie.can_download_from_website)
 
     # Which cinematic universe(s) is this movie part of? Used to show
     # "Part of <Universe>" chips that link back to the multiverse page.
@@ -194,6 +191,11 @@ def movie_detail(request, movie_id):
         {
             "movie": movie,
             "download_access_allowed": can_access_telegram_content(request.user),
+            "download_available": download_available,
+            "download_uses_background_queue": bool(
+                settings.TELEGRAM_LOCAL_API_ENABLED
+                and settings.TELEGRAM_DOWNLOAD_GATEWAY_ENABLED
+            ),
             "recommendations": recommendations,
             "watch_options": watch_options,
             "rating_average": rating_summary["average"],
@@ -201,7 +203,6 @@ def movie_detail(request, movie_id):
             "user_rating": user_rating,
             "sceneseek_url": settings.SCENESEEK_BASE_URL,
             "trailer_url": trailer_url,
-            "download_available": download_available,
             "universes": universes,
         },
     )
@@ -241,6 +242,74 @@ def my_watchlist(request):
 
 
 @login_required
+def my_library(request):
+    """Show the signed-in user's Watching, Watched and Favorites collections."""
+    entries = (
+        PersonalLibraryEntry.objects.filter(user=request.user)
+        .select_related("movie", "movie__category")
+        .exclude(status="not_interested")
+    )
+    watchlist = (
+        WatchList.objects.filter(user=request.user)
+        .select_related("movie", "movie__category")
+        .order_by("-added_at")
+    )
+    return render(
+        request,
+        "movies/my_library.html",
+        {
+            "watchlist": watchlist,
+            "watching": entries.filter(status="watching"),
+            "watched": entries.filter(status="watched"),
+            "favorites": entries.filter(status="favorite"),
+        },
+    )
+
+
+@login_required
+@require_http_methods(["POST"])
+def update_library_status(request, movie_id):
+    """Update a user's library state without changing another user's data."""
+    movie = get_object_or_404(TelegramMovie, pk=movie_id)
+    status = (request.POST.get("status") or "").strip()
+    valid_statuses = {choice[0] for choice in PersonalLibraryEntry.STATUS_CHOICES}
+
+    if status == "want_to_watch":
+        PersonalLibraryEntry.objects.filter(user=request.user, movie=movie).delete()
+        _, created = WatchList.objects.get_or_create(user=request.user, movie=movie)
+        if created:
+            record_user_activity(
+                request.user, "watchlist_added", f"Added to watchlist: {movie.title}",
+                metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
+            )
+        messages.success(request, f"{movie.title} was added to Want to Watch.")
+    elif status in valid_statuses:
+        PersonalLibraryEntry.objects.update_or_create(
+            user=request.user, movie=movie, defaults={"status": status}
+        )
+        WatchList.objects.filter(user=request.user, movie=movie).delete()
+        record_user_activity(
+            request.user, "library_status_updated", f"Updated library status for {movie.title}",
+            metadata={"movie_id": movie.pk, "movie_title": movie.title[:200], "status": status},
+        )
+        messages.success(request, f"{movie.title} was moved to {dict(PersonalLibraryEntry.STATUS_CHOICES)[status]}.")
+    elif status == "remove":
+        PersonalLibraryEntry.objects.filter(user=request.user, movie=movie).delete()
+        WatchList.objects.filter(user=request.user, movie=movie).delete()
+        messages.success(request, f"{movie.title} was removed from your library.")
+    else:
+        messages.error(request, "Choose a valid library status.")
+
+    next_url = (request.POST.get("next") or "").strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(next_url)
+    return redirect("my_library")
+
+
+@login_required
+@require_http_methods(["GET"])
 def website_download(request, movie_id):
     """Stream an authorized Telegram file through MoviesHub in bounded chunks.
 
@@ -254,9 +323,12 @@ def website_download(request, movie_id):
         return redirect("home")
 
     movie = get_object_or_404(TelegramMovie, id=movie_id)
+    if not movie.download_rights_verified:
+        messages.error(request, "Direct distribution is not approved for this title.")
+        return redirect("movie_detail", movie_id=movie.id)
     file_ids = movie.get_telegram_download_file_ids()
     if not file_ids:
-        messages.error(request, "This title has no downloadable Telegram file attached yet.")
+        messages.error(request, "This title has no downloadable source file attached yet.")
         return redirect("movie_detail", movie_id=movie.id)
     if len(file_ids) > 1:
         if not settings.TELEGRAM_LOCAL_API_ENABLED:
@@ -265,9 +337,10 @@ def website_download(request, movie_id):
                 "This title contains multiple Telegram parts. Enable MoviesHub's Local Bot API service to assemble and download them.",
             )
             return redirect("movie_detail", movie_id=movie.id)
-        # Multi-part titles must use the background queue so the gateway can
-        # prepare every ordered part before the browser starts the stream.
-        return redirect("download_movie", movie_id=movie.id)
+        # Multi-part titles must be started from the movie page's POST form.
+        # Do not redirect a GET to the POST-only queue endpoint.
+        messages.info(request, "Use the Download button on the movie page to prepare this multi-part file.")
+        return redirect("movie_detail", movie_id=movie.id)
 
     token = settings.TELEGRAM_BOT_TOKEN
     range_header = request.headers.get("Range")
@@ -412,30 +485,49 @@ def website_download(request, movie_id):
         return redirect("movie_detail", movie_id=movie.id)
 
 
-@login_required
 def video_list(request):
-    """Public movie library (paginated, filterable)."""
-    if not can_access_telegram_content(request.user):
-        messages.warning(request, "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.")
-        return redirect("home")
+    """Public movie library with search and structured catalogue filters."""
 
-    movies = (
-        TelegramMovie.objects
-        .select_related("category", "channel")
-        .order_by("-created_at")
-    )
+    movies = TelegramMovie.objects.select_related("category", "channel")
+    query = (request.GET.get("q") or "").strip()
+    category_id = (request.GET.get("category") or "").strip()
+    content_type = (request.GET.get("content_type") or "").strip()
+    genre = (request.GET.get("genre") or "").strip()
+    language = (request.GET.get("language") or "").strip()
+    quality = (request.GET.get("quality") or "").strip()
+    year = (request.GET.get("year") or "").strip()
+    sort = (request.GET.get("sort") or "newest").strip().lower()
 
-    query = request.GET.get("q", "").strip()
     if query:
         movies = movies.filter(
             Q(title__icontains=query)
             | Q(description__icontains=query)
             | Q(overview__icontains=query)
+            | Q(tags__icontains=query)
+            | Q(genres__icontains=query)
+            | Q(language__icontains=query)
         )
+    if category_id.isdigit():
+        movies = movies.filter(category_id=int(category_id))
+    if content_type in dict(TelegramMovie.CONTENT_TYPES):
+        movies = movies.filter(content_type=content_type)
+    if genre:
+        movies = movies.filter(Q(genres__icontains=genre) | Q(tags__icontains=genre))
+    if language:
+        movies = movies.filter(language__icontains=language)
+    if quality:
+        movies = movies.filter(quality__iexact=quality)
+    if year.isdigit() and 1880 <= int(year) <= 2200:
+        movies = movies.filter(year=int(year))
 
-    category_id = request.GET.get("category")
-    if category_id:
-        movies = movies.filter(category_id=category_id)
+    ordering = {
+        "newest": ("-created_at",),
+        "oldest": ("created_at",),
+        "rating": ("-rating", "-views", "-created_at"),
+        "popular": ("-views", "-created_at"),
+        "title": ("title",),
+    }
+    movies = movies.order_by(*ordering.get(sort, ordering["newest"]))
 
     paginator = Paginator(movies, 24)
     page_obj = paginator.get_page(request.GET.get("page"))
@@ -447,62 +539,47 @@ def video_list(request):
             "movies": page_obj,
             "page_obj": page_obj,
             "categories": Category.objects.all().order_by("name"),
+            "content_type_choices": TelegramMovie.CONTENT_TYPES,
             "current_query": query,
             "current_category": category_id,
+            "current_content_type": content_type,
+            "current_genre": genre,
+            "current_language": language,
+            "current_quality": quality,
+            "current_year": year,
+            "current_sort": sort,
         },
     )
 
 
 @login_required
+@require_http_methods(["POST"])
 def download_movie(request, movie_id):
-    """Open the exact Telegram source post; Telegram handles media delivery.
-
-    This free-tier flow does not proxy or stage the media on Render. The
-    configured post URL must be a Telegram link entered by an administrator.
-    """
+    """Prepare an approved file and deliver it through MoviesHub, never Telegram UI."""
     if not can_access_telegram_content(request.user):
         messages.warning(request, "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.")
         return redirect("home")
 
     movie = get_object_or_404(TelegramMovie, id=movie_id)
-    post_url = (movie.telegram_message_link or "").strip()
-    parsed = urlsplit(post_url)
-    allowed_hosts = {"t.me", "www.t.me", "telegram.me", "www.telegram.me"}
-    if parsed.scheme != "https" or parsed.hostname not in allowed_hosts or not parsed.path.strip("/"):
-        messages.error(request, "A valid public Telegram post link has not been configured for this title yet.")
+    if not movie.download_rights_verified:
+        messages.warning(
+            request,
+            "Direct download is unavailable because distribution permission has not been verified for this title. Use the legal viewing options instead.",
+        )
         return redirect("movie_detail", movie_id=movie.id)
 
-    try:
-        record_user_activity(
-            request.user, "movie_download", f"Opened Telegram download: {movie.title}",
-            metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
-        )
-        TelegramMovie.objects.filter(pk=movie.pk).update(downloads=F("downloads") + 1)
-    except Exception:  # noqa: BLE001 - analytics must not block redirect
-        logger.warning("Could not record Telegram post open for movie %s", movie.pk)
-
-    return HttpResponseRedirect(post_url)
-
-
-    """Start the browser download directly; the source transfer stays server-side."""
-    if not can_access_telegram_content(request.user):
-        messages.warning(request, "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.")
-        return redirect("home")
-
-    movie = get_object_or_404(TelegramMovie, id=movie_id)
     file_ids = movie.get_telegram_download_file_ids()
     if not file_ids:
-        messages.error(request, "A downloadable Telegram file is not attached to this title yet.")
+        messages.error(request, "A downloadable source file is not attached to this title yet.")
         return redirect("movie_detail", movie_id=movie.id)
 
-    # In local mode, queue Telegram's file preparation in a private service.
-    # This continues even if the progress tab is closed. Once the file is ready,
-    # the browser starts a separate, resumable MoviesHub attachment download.
+    # With the private Local Bot API gateway, queue preparation and let the
+    # browser poll MoviesHub for a ready file. No Telegram post is exposed.
     if settings.TELEGRAM_LOCAL_API_ENABLED:
         if not settings.TELEGRAM_DOWNLOAD_GATEWAY_ENABLED:
             messages.error(
                 request,
-                "MoviesHub's private Telegram download service is not configured. Ask the administrator to finish the Local Bot API setup.",
+                "MoviesHub's private download service is not configured. Please contact the administrator.",
             )
             return redirect("movie_detail", movie_id=movie.id)
 
@@ -520,70 +597,53 @@ def download_movie(request, movie_id):
                     "Could not queue movie download %s: gateway status=%s error=%s",
                     movie.id, queued.status_code, error_code,
                 )
-                messages.error(
-                    request,
-                    "MoviesHub could not start this download right now. Please retry in a moment.",
-                )
+                messages.error(request, "MoviesHub could not prepare this download right now. Please retry shortly.")
                 return redirect("movie_detail", movie_id=movie.id)
 
             job_id = str(payload["job_id"])
             session_jobs = request.session.get("movieshub_download_jobs", {})
             if not isinstance(session_jobs, dict):
                 session_jobs = {}
-            session_jobs[job_id] = {
-                "movie_id": movie.id,
-                "user_id": request.user.pk,
-            }
-            # Keep the session bounded if the user starts many downloads.
+            session_jobs[job_id] = {"movie_id": movie.id, "user_id": request.user.pk}
             if len(session_jobs) > 25:
                 session_jobs = dict(list(session_jobs.items())[-25:])
             request.session["movieshub_download_jobs"] = session_jobs
 
             record_user_activity(
-                request.user, "movie_download", f"Queued download: {movie.title}",
+                request.user, "movie_download", f"Queued authorized download: {movie.title}",
                 metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
             )
-            return redirect(
-                "download_job_progress",
-                movie_id=movie.id,
-                job_id=job_id,
-            )
+            return redirect("download_job_progress", movie_id=movie.id, job_id=job_id)
         except (requests.RequestException, ValueError) as exc:
             logger.warning(
                 "Download queue request failed for movie %s (%s)",
                 movie.id, type(exc).__name__,
             )
-            messages.error(
-                request,
-                "MoviesHub's background download service could not be reached. Please retry later.",
-            )
+            messages.error(request, "MoviesHub's background download service could not be reached. Please retry later.")
             return redirect("movie_detail", movie_id=movie.id)
 
-    # Multi-part reassembly requires the Local Bot API background service.
-    if len(file_ids) > 1 and not settings.TELEGRAM_LOCAL_API_ENABLED:
+    # Hosted Bot API mode supports only one file up to 20 MB. Larger files and
+    # split files require the self-hosted Local Bot API + private gateway.
+    if len(file_ids) > 1:
         messages.warning(
             request,
-            "This title contains multiple Telegram parts. Enable MoviesHub's Local Bot API service to assemble and download them.",
+            "This title contains multiple file parts. The administrator must enable the private background download service to assemble them.",
         )
         return redirect("movie_detail", movie_id=movie.id)
-
-    # The hosted API supports only small downloads. Large media requires the
-    # explicitly enabled Local Bot API service and its private file gateway.
-    if (
-        movie.file_size_bytes is not None
-        and movie.file_size_bytes > TelegramMovie.WEBSITE_DOWNLOAD_MAX_BYTES
-    ):
+    if movie.file_size_bytes is not None and movie.file_size_bytes > TelegramMovie.WEBSITE_DOWNLOAD_MAX_BYTES:
         messages.warning(
             request,
-            "This file is larger than 20 MB. MoviesHub's Local Bot API download service must be enabled for this file.",
+            "This file exceeds the hosted Telegram API transfer limit. The private background download service must be configured by the administrator.",
         )
         return redirect("movie_detail", movie_id=movie.id)
 
     record_user_activity(
-        request.user, "movie_download", f"Requested download: {movie.title}",
+        request.user, "movie_download", f"Requested authorized download: {movie.title}",
         metadata={"movie_id": movie.pk, "movie_title": movie.title[:200]},
     )
-    return website_download(request, movie_id)
+    # Switch from the CSRF-protected POST initiation to a GET stream. Browsers
+    # and download managers can then retry with Range/If-Range headers.
+    return redirect("website_download", movie_id=movie.id)
 
 
 @login_required
@@ -598,6 +658,8 @@ def download_job_progress(request, movie_id, job_id):
         return redirect("movie_detail", movie_id=movie_id)
 
     movie = get_object_or_404(TelegramMovie, id=movie_id)
+    if not movie.download_rights_verified:
+        return redirect("movie_detail", movie_id=movie.id)
     return render(
         request,
         "movies/download_progress.html",
@@ -622,6 +684,11 @@ def download_job_status(request, job_id):
     job = session_jobs.get(str(job_id)) if isinstance(session_jobs, dict) else None
     if not job or job.get("user_id") != request.user.pk:
         return JsonResponse({"error": "download_job_not_found"}, status=404)
+    movie = TelegramMovie.objects.filter(pk=job.get("movie_id")).only(
+        "download_authorized", "download_rights_basis"
+    ).first()
+    if not movie or not movie.download_rights_verified:
+        return JsonResponse({"error": "download_not_authorized"}, status=403)
 
     try:
         response = requests.get(
@@ -647,6 +714,8 @@ def download_job_file(request, movie_id, job_id):
         return HttpResponse("Download job not found.", status=404)
 
     movie = get_object_or_404(TelegramMovie, id=movie_id)
+    if not movie.download_rights_verified:
+        return HttpResponse("Direct distribution is not approved for this title.", status=403)
     headers = {"Authorization": f"Bearer {settings.TELEGRAM_DOWNLOAD_GATEWAY_TOKEN}"}
     if request.headers.get("Range"):
         headers["Range"] = request.headers["Range"]
@@ -824,26 +893,6 @@ def search_movies(request):
             else:
                 movies_qs = movies_qs.order_by("-views", "-created_at", "-rating")
 
-            # Semantic re-rank of the first 40 candidates
-            if use_ai:
-                candidates = list(movies_qs[:40])
-                if len(candidates) > 1:
-                    ordered_ids = rank_titles_with_gemini(
-                        query,
-                        [
-                            {
-                                "id": m.id,
-                                "title": m.title,
-                                "year": m.year,
-                                "overview": m.overview,
-                            }
-                            for m in candidates
-                        ],
-                    )
-                    if ordered_ids:
-                        pos = {mid: i for i, mid in enumerate(ordered_ids)}
-                        candidates.sort(key=lambda m: pos.get(m.id, 9999))
-                        movies_qs = candidates
         else:
             # Plain text fallback
             movies_qs = (
@@ -862,6 +911,76 @@ def search_movies(request):
                 .order_by("-created_at")
             )
 
+    # Explicit filters are deterministic and remain available when Gemini is off.
+    content_type = (request.GET.get("content_type") or "").strip()
+    genre = (request.GET.get("genre") or "").strip()
+    language = (request.GET.get("language") or "").strip()
+    quality = (request.GET.get("quality") or "").strip()
+    year_from = (request.GET.get("year_from") or "").strip()
+    year_to = (request.GET.get("year_to") or "").strip()
+    rating_min = (request.GET.get("rating_min") or "").strip()
+    sort_mode = (request.GET.get("sort") or "relevance").strip().lower()
+
+    if content_type in dict(TelegramMovie.CONTENT_TYPES):
+        movies_qs = movies_qs.filter(content_type=content_type)
+    if genre:
+        movies_qs = movies_qs.filter(Q(genres__icontains=genre) | Q(tags__icontains=genre))
+    if language:
+        movies_qs = movies_qs.filter(language__icontains=language)
+    if quality:
+        movies_qs = movies_qs.filter(quality__iexact=quality)
+    if year_from.isdigit() and 1880 <= int(year_from) <= 2200:
+        movies_qs = movies_qs.filter(year__gte=int(year_from))
+    if year_to.isdigit() and 1880 <= int(year_to) <= 2200:
+        movies_qs = movies_qs.filter(year__lte=int(year_to))
+    if rating_min:
+        try:
+            rating_value = float(rating_min)
+            if 0 <= rating_value <= 10:
+                movies_qs = movies_qs.filter(rating__gte=rating_value)
+        except ValueError:
+            pass
+
+    search_ordering = {
+        "newest": ("-created_at",),
+        "oldest": ("created_at",),
+        "rating": ("-rating", "-views", "-created_at"),
+        "popular": ("-views", "-created_at"),
+        "title": ("title",),
+    }
+    if sort_mode in search_ordering:
+        movies_qs = movies_qs.order_by(*search_ordering[sort_mode])
+    elif not query:
+        movies_qs = movies_qs.order_by("-created_at")
+    elif not movies_qs.ordered:
+        movies_qs = movies_qs.order_by("-views", "-created_at", "-rating")
+
+    # Apply every explicit ORM filter before semantic ranking so the ranked
+    # candidate list cannot bypass catalogue filters. Ranking is used only
+    # for the default relevance order; explicit user sorting always wins.
+    if query and use_ai and sort_mode == "relevance":
+        candidates = list(movies_qs[:40])
+        if len(candidates) > 1:
+            try:
+                ordered_ids = rank_titles_with_gemini(
+                    query,
+                    [
+                        {
+                            "id": movie.id,
+                            "title": movie.title,
+                            "year": movie.year,
+                            "overview": movie.overview,
+                        }
+                        for movie in candidates
+                    ],
+                )
+                if ordered_ids:
+                    positions = {movie_id: index for index, movie_id in enumerate(ordered_ids)}
+                    candidates.sort(key=lambda movie: positions.get(movie.id, len(positions)))
+                    movies_qs = candidates
+            except Exception as exc:  # noqa: BLE001 - semantic ranking is optional
+                logger.warning("Gemini search re-ranking failed: %s", type(exc).__name__)
+
     paginator = Paginator(movies_qs, 24)
     page_obj = paginator.get_page(request.GET.get("page"))
 
@@ -873,6 +992,15 @@ def search_movies(request):
             "movies": page_obj,
             "page_obj": page_obj,
             "ai_used": bool(query and use_ai),
+            "content_type_choices": TelegramMovie.CONTENT_TYPES,
+            "current_content_type": content_type,
+            "current_genre": genre,
+            "current_language": language,
+            "current_quality": quality,
+            "current_year_from": year_from,
+            "current_year_to": year_to,
+            "current_rating_min": rating_min,
+            "current_sort": sort_mode,
         },
     )
 
@@ -965,7 +1093,6 @@ def personalized_recommendations(request):
     )
 
 
-@login_required
 def category_movies(request, slug):
     """Paginated list of movies in a category."""
     category = get_object_or_404(Category, slug=slug)

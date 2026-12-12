@@ -104,6 +104,8 @@ urlpatterns = [
     path("watchlist/",
          views.my_watchlist,
          name="my_watchlist"),
+    path("library/", views.my_library, name="my_library"),
+    path("library/<int:movie_id>/status/", views.update_library_status, name="update_library_status"),
 
     path("watchlist/add/<int:movie_id>/",
          views.add_to_watchlist,

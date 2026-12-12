@@ -21,25 +21,60 @@
   <!-- Search Bar -->
   <div class="card shadow-sm mb-4 rounded-4 border-0">
     <div class="card-body">
-      <form method="get" class="row g-3 justify-content-center">
-        <div class="col-md-8 col-lg-6">
+      <form method="get" class="row g-2">
+        <div class="col-12">
+          <label class="visually-hidden" for="catalogue-search">Search titles</label>
           <div class="input-group">
-            <span class="input-group-text bg-white">
-              <i class="bi bi-search"></i>
-            </span>
-            <input type="text"
-                   name="q"
-                   class="form-control"
-                   placeholder="Search for movies..."
-                   value="{{ search_query|default:'' }}"
-                   autocomplete="off">
-            {% if selected_category %}
-              <input type="hidden" name="category" value="{{ selected_category }}">
-            {% endif %}
-            <button type="submit" class="btn btn-primary">
-              <i class="bi bi-search"></i> Search
-            </button>
+            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input id="catalogue-search" type="search" name="q" class="form-control"
+                   placeholder="Search movies, series, anime and documentaries..."
+                   value="{{ current_query }}" autocomplete="off">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> Search</button>
           </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="catalogue-type">Type</label>
+          <select id="catalogue-type" name="content_type" class="form-select">
+            <option value="">All types</option>
+            {% for value, label in content_type_choices %}<option value="{{ value }}" {% if current_content_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="catalogue-category">Category</label>
+          <select id="catalogue-category" name="category" class="form-select">
+            <option value="">All categories</option>
+            {% for category in categories %}<option value="{{ category.id }}" {% if current_category == category.id|stringformat:'s' %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="catalogue-genre">Genre</label>
+          <input id="catalogue-genre" name="genre" class="form-control" value="{{ current_genre }}" placeholder="e.g. thriller">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="catalogue-language">Language</label>
+          <input id="catalogue-language" name="language" class="form-control" value="{{ current_language }}" placeholder="e.g. Hindi">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="catalogue-year">Release year</label>
+          <input id="catalogue-year" name="year" type="number" min="1880" max="2200" class="form-control" value="{{ current_year }}" placeholder="2024">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="catalogue-quality">Quality</label>
+          <input id="catalogue-quality" name="quality" class="form-control" value="{{ current_quality }}" placeholder="1080p">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="catalogue-sort">Sort by</label>
+          <select id="catalogue-sort" name="sort" class="form-select">
+            <option value="newest" {% if current_sort == 'newest' %}selected{% endif %}>Recently added</option>
+            <option value="oldest" {% if current_sort == 'oldest' %}selected{% endif %}>Oldest added</option>
+            <option value="popular" {% if current_sort == 'popular' %}selected{% endif %}>Most viewed</option>
+            <option value="rating" {% if current_sort == 'rating' %}selected{% endif %}>Highest rated</option>
+            <option value="title" {% if current_sort == 'title' %}selected{% endif %}>Title A–Z</option>
+          </select>
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2">
+          <a href="{% url 'video_list' %}" class="btn btn-outline-secondary">Reset filters</a>
+          <button type="submit" class="btn btn-primary">Apply filters</button>
         </div>
       </form>
     </div>
@@ -119,20 +154,20 @@
     <div class="alert alert-info text-center py-5 rounded-4">
       <i class="bi bi-collection-play fs-1"></i>
       <h4 class="mt-2">
-        {% if search_query %}
-          No movies match "{{ search_query }}"
+        {% if current_query %}
+          No titles match "{{ current_query }}"
         {% else %}
           No Movies Available
         {% endif %}
       </h4>
       <p class="mb-3">
-        {% if search_query %}
-          Try a different search term.
+        {% if current_query %}
+          Try a different search term or adjust your filters.
         {% else %}
           Movies will appear here once they're uploaded.
         {% endif %}
       </p>
-      {% if search_query or selected_category %}
+      {% if current_query or current_category or current_content_type or current_genre or current_language or current_quality or current_year %}
         <a href="{% url 'video_list' %}" class="btn btn-outline-primary btn-sm">
           <i class="bi bi-x-circle"></i> Clear filters
         </a>

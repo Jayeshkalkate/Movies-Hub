@@ -33,5 +33,7 @@ class TelegramMovieDownloadPartsTests(SimpleTestCase):
         movie = TelegramMovie(
             telegram_file_id="part-01",
             telegram_file_parts=["part-01", "part-02", "part-03"],
+            download_authorized=True,
+            download_rights_basis="permission",
         )
         self.assertTrue(movie.can_download_from_website)

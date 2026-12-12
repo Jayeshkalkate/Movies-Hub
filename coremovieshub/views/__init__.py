@@ -6,6 +6,8 @@ from .movies import (
     rate_movie,
     personalized_recommendations,
     my_watchlist,
+    my_library,
+    update_library_status,
     website_download,
     video_list,
     download_movie,

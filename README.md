@@ -1,5 +1,7 @@
 # MoviesHub — Movie Discovery Platform
 
+> Product update: see [MOVIESHUB_FEATURE_UPDATE.md](MOVIESHUB_FEATURE_UPDATE.md) for the public discovery filters, personal library, download authorization requirements, deployment notes, and validation status included in this package.
+
 **Live platform:** https://movies-hub-6dhp.onrender.com/
 
 MoviesHub is a Django-based movie discovery platform with searchable titles,

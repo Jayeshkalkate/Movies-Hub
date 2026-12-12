@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}My Library{% endblock %}
+{% block meta_description %}Your personal MoviesHub library: watchlist, currently watching, watched titles and favorites.{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-lg-5">
+  <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+    <div>
+      <p class="text-uppercase small fw-semibold text-primary mb-1">Your collection</p>
+      <h1 class="h2 mb-1">My Library</h1>
+      <p class="text-muted mb-0">Keep track of what you plan to watch, what you are watching and what you have completed.</p>
+    </div>
+    <a href="{% url 'video_list' %}" class="btn btn-primary"><i class="fas fa-compass me-1"></i> Explore titles</a>
+  </div>
+
+  <section class="mb-5">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h2 class="h4 mb-0"><i class="far fa-bookmark me-2"></i>Want to Watch</h2>
+      <span class="badge text-bg-secondary">{{ watchlist|length }}</span>
+    </div>
+    {% if watchlist %}<div class="row g-3">{% for item in watchlist %}{% include "movies/_library_movie_card.html" %}{% endfor %}</div>
+    {% else %}<p class="text-muted border rounded-3 p-3 mb-0">Your watchlist is empty. Save titles from their detail pages.</p>{% endif %}
+  </section>
+
+  <section class="mb-5">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h2 class="h4 mb-0"><i class="fas fa-play-circle me-2"></i>Currently Watching</h2>
+      <span class="badge text-bg-secondary">{{ watching|length }}</span>
+    </div>
+    {% if watching %}<div class="row g-3">{% for item in watching %}{% include "movies/_library_movie_card.html" %}{% endfor %}</div>
+    {% else %}<p class="text-muted border rounded-3 p-3 mb-0">Titles you mark as Currently Watching will appear here.</p>{% endif %}
+  </section>
+
+  <section class="mb-5">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h2 class="h4 mb-0"><i class="fas fa-check-circle me-2"></i>Watched</h2>
+      <span class="badge text-bg-secondary">{{ watched|length }}</span>
+    </div>
+    {% if watched %}<div class="row g-3">{% for item in watched %}{% include "movies/_library_movie_card.html" %}{% endfor %}</div>
+    {% else %}<p class="text-muted border rounded-3 p-3 mb-0">Completed titles will appear here.</p>{% endif %}
+  </section>
+
+  <section class="mb-2">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h2 class="h4 mb-0"><i class="fas fa-heart me-2"></i>Favorites</h2>
+      <span class="badge text-bg-secondary">{{ favorites|length }}</span>
+    </div>
+    {% if favorites %}<div class="row g-3">{% for item in favorites %}{% include "movies/_library_movie_card.html" %}{% endfor %}</div>
+    {% else %}<p class="text-muted border rounded-3 p-3 mb-0">Your favorite titles will appear here.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

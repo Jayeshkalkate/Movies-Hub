@@ -170,6 +170,7 @@ class UserActivityEvent(models.Model):
         MOVIE_DOWNLOAD = "movie_download", "Requested movie download"
         WATCHLIST_ADDED = "watchlist_added", "Added to watchlist"
         WATCHLIST_REMOVED = "watchlist_removed", "Removed from watchlist"
+        LIBRARY_STATUS_UPDATED = "library_status_updated", "Updated personal library status"
         MOVIE_RATED = "movie_rated", "Rated movie"
         SEARCHED = "searched", "Searched movie library"
         CONTENT_REQUESTED = "content_requested", "Requested content"
@@ -560,6 +561,32 @@ class TelegramMovie(models.Model):
         blank=True,
     )
 
+    DOWNLOAD_RIGHTS_CHOICES = (
+        ("licensed", "Licensed distribution rights"),
+        ("permission", "Written permission granted"),
+        ("public_domain", "Public-domain content"),
+        ("original", "Owned or produced by MoviesHub"),
+    )
+    download_authorized = models.BooleanField(
+        default=False,
+        help_text=(
+            "Enable direct website downloads only after verifying that MoviesHub "
+            "has the legal right to distribute this file. Telegram availability is not proof of rights."
+        ),
+    )
+    download_rights_basis = models.CharField(
+        max_length=20,
+        choices=DOWNLOAD_RIGHTS_CHOICES,
+        blank=True,
+        default="",
+        help_text="Document the legal basis for direct distribution. Required for website downloads.",
+    )
+    download_rights_reference = models.URLField(
+        blank=True,
+        default="",
+        help_text="Optional URL to the licence, permission record or public-domain source.",
+    )
+
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
@@ -674,8 +701,13 @@ class TelegramMovie(models.Model):
     WEBSITE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024
 
     @property
+    def download_rights_verified(self):
+        """Direct downloads require an explicit approval and documented basis."""
+        return bool(self.download_authorized and self.download_rights_basis)
+
+    @property
     def can_download_from_website(self):
-        if not self.get_telegram_download_file_ids():
+        if not self.download_rights_verified or not self.get_telegram_download_file_ids():
             return False
         if getattr(settings, "TELEGRAM_LOCAL_API_ENABLED", False):
             return bool(getattr(settings, "TELEGRAM_DOWNLOAD_GATEWAY_ENABLED", False))
@@ -702,8 +734,8 @@ class TelegramMovie(models.Model):
 
     @property
     def has_download(self) -> bool:
-        """True if any download path is available."""
-        return bool(self.telegram_message_link or (self.get_telegram_download_file_ids() and self.can_download_from_website))
+        """True only when a rights-approved website download path is available."""
+        return bool(self.download_rights_verified and self.can_download_from_website)
 
 
 # =====================================================
@@ -821,6 +853,38 @@ class WatchList(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.movie.title}"
 
+
+class PersonalLibraryEntry(models.Model):
+    """A user's current relationship with a movie or series."""
+
+    STATUS_CHOICES = (
+        ("watching", "Currently Watching"),
+        ("watched", "Watched"),
+        ("favorite", "Favorites"),
+        ("not_interested", "Not Interested"),
+    )
+
+    user = models.ForeignKey(
+        CustomUser, on_delete=models.CASCADE, related_name="library_entries"
+    )
+    movie = models.ForeignKey(
+        TelegramMovie, on_delete=models.CASCADE, related_name="library_entries"
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "movie"], name="unique_personal_library_entry"
+            )
+        ]
+        indexes = [models.Index(fields=["user", "status", "updated_at"], name="pl_user_status_upd_idx")]
+        ordering = ["-updated_at", "-id"]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.movie.title} ({self.status})"
 
 
 # =====================================================

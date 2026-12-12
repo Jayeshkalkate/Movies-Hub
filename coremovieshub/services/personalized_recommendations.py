@@ -6,7 +6,7 @@ from collections import Counter
 
 from django.db.models import Q
 
-from coremovieshub.models import MovieRating, TelegramMovie, WatchList
+from coremovieshub.models import MovieRating, PersonalLibraryEntry, TelegramMovie, WatchList
 
 
 def _tokens(value):
@@ -25,6 +25,12 @@ def get_personalized_recommendations(user, limit=24):
     watched_ids = set(
         WatchList.objects.filter(user=user).values_list("movie_id", flat=True)
     )
+    not_interested_ids = set(
+        PersonalLibraryEntry.objects.filter(
+            user=user, status="not_interested"
+        ).values_list("movie_id", flat=True)
+    )
+    excluded_ids = watched_ids | not_interested_ids
     ratings = list(
         MovieRating.objects.filter(user=user).select_related("movie")
     )
@@ -42,7 +48,7 @@ def get_personalized_recommendations(user, limit=24):
     watched_ids.update(movie.pk for movie, _ in seed_weights)
 
     candidates = list(
-        TelegramMovie.objects.exclude(pk__in=watched_ids)
+        TelegramMovie.objects.exclude(pk__in=excluded_ids)
         .select_related("category")
         .order_by("-views", "-rating", "-created_at")[:500]
     )
