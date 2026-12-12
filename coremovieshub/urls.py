@@ -145,6 +145,10 @@ urlpatterns = [
          views.movie_management,
          name="movie_management"),
 
+    path("dashboard/movies/rights/bulk/",
+         views.bulk_review_movie_rights,
+         name="bulk_review_movie_rights"),
+
     path("dashboard/movies/edit/<int:movie_id>/",
          views.edit_movie,
          name="edit_movie"),

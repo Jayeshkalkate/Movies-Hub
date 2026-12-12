@@ -60,6 +60,41 @@ class DownloadRightsReviewTests(TestCase):
         self.assertIsNotNone(self.movie.download_rights_reviewed_at)
         self.assertTrue(self.movie.download_rights_verified)
 
+    def test_bulk_approval_applies_only_to_selected_movies_with_evidence(self):
+        second_movie = TelegramMovie.objects.create(
+            title="Second Rights Review Example",
+            channel=self.channel,
+            telegram_file_id="second-file-id",
+        )
+        response = self.client.post(reverse("bulk_review_movie_rights"), {
+            "movie_ids": [str(self.movie.pk), str(second_movie.pk)],
+            "decision": "approve",
+            "rights_basis": "permission",
+            "evidence_reference": "https://rights.example.test/batch-permission",
+            "distribution_scope": "Worldwide website downloads for the listed titles",
+            "valid_until": (timezone.localdate() + timedelta(days=90)).isoformat(),
+            "reviewer_notes": "Evidence reviewed for each selected title.",
+        })
+        self.assertRedirects(response, reverse("movie_management"))
+        for movie in (self.movie, second_movie):
+            movie.refresh_from_db()
+            self.assertEqual(movie.download_rights_status, "approved")
+            self.assertTrue(movie.download_authorized)
+            self.assertEqual(movie.download_rights_reviewed_by, self.staff)
+
+    def test_bulk_approval_without_evidence_does_not_enable_downloads(self):
+        response = self.client.post(reverse("bulk_review_movie_rights"), {
+            "movie_ids": [str(self.movie.pk)],
+            "decision": "approve",
+            "rights_basis": "permission",
+            "evidence_reference": "",
+            "distribution_scope": "Worldwide",
+        })
+        self.assertRedirects(response, reverse("movie_management"))
+        self.movie.refresh_from_db()
+        self.assertFalse(self.movie.download_authorized)
+        self.assertEqual(self.movie.download_rights_status, "not_reviewed")
+
     def test_approval_without_evidence_does_not_enable_downloads(self):
         response = self.client.post(reverse("review_movie_rights", args=[self.movie.pk]), {
             "decision": "approve", "rights_basis": "permission",

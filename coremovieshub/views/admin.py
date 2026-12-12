@@ -34,7 +34,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
-from django.db import OperationalError
+from django.db import OperationalError, transaction
 from django.db.models import F, Q, Prefetch, Avg, Count
 from django.http import (
     HttpResponseRedirect,
@@ -130,9 +130,76 @@ def movie_management(request):
             "selected_category": category_id,
             "selected_rights_status": rights_status,
             "rights_status_choices": TelegramMovie.DOWNLOAD_RIGHTS_STATUS_CHOICES,
+            "rights_basis_choices": TelegramMovie.DOWNLOAD_RIGHTS_CHOICES,
             "rights_pending_count": TelegramMovie.objects.filter(download_rights_status__in=["not_reviewed", "pending"]).count(),
         },
     )
+
+
+@staff_member_required
+def bulk_review_movie_rights(request):
+    """Apply one documented rights-review decision to selected movie records."""
+    if request.method != "POST":
+        return redirect("movie_management")
+
+    raw_ids = request.POST.getlist("movie_ids")
+    movie_ids = []
+    for raw_id in raw_ids:
+        try:
+            movie_ids.append(int(raw_id))
+        except (TypeError, ValueError):
+            continue
+    movie_ids = list(dict.fromkeys(movie_ids))
+
+    if not movie_ids:
+        messages.error(request, "Select at least one movie first.")
+        return redirect("movie_management")
+    if len(movie_ids) > 100:
+        messages.error(request, "Select no more than 100 movies in one bulk review.")
+        return redirect("movie_management")
+
+    form = DownloadRightsReviewForm(request.POST)
+    if not form.is_valid():
+        errors = "; ".join(
+            f"{field}: {', '.join(error_list)}"
+            for field, error_list in form.errors.items()
+        )
+        messages.error(request, f"Bulk review was not applied. {errors}")
+        return redirect("movie_management")
+
+    data = form.cleaned_data
+    movies = list(TelegramMovie.objects.filter(pk__in=movie_ids))
+    if len(movies) != len(movie_ids):
+        messages.error(request, "One or more selected movies could not be found. No changes were made.")
+        return redirect("movie_management")
+
+    decision = data["decision"]
+    status = {"approve": "approved", "pending": "pending", "reject": "rejected"}[decision]
+    authorized = decision == "approve"
+    reviewed_at = timezone.now()
+    update_fields = [
+        "download_authorized", "download_rights_basis", "download_rights_reference",
+        "download_rights_status", "download_rights_scope", "download_rights_valid_until",
+        "download_rights_review_notes", "download_rights_reviewed_by",
+        "download_rights_reviewed_at", "updated_at",
+    ]
+
+    with transaction.atomic():
+        for movie in movies:
+            movie.download_rights_basis = data.get("rights_basis") or ""
+            movie.download_rights_reference = data.get("evidence_reference") or ""
+            movie.download_rights_scope = data.get("distribution_scope") or ""
+            movie.download_rights_valid_until = data.get("valid_until")
+            movie.download_rights_review_notes = (data.get("reviewer_notes") or "").strip()
+            movie.download_rights_reviewed_by = request.user
+            movie.download_rights_reviewed_at = reviewed_at
+            movie.download_rights_status = status
+            movie.download_authorized = authorized
+            movie.save(update_fields=update_fields)
+
+    decision_label = {"approve": "approved", "pending": "marked pending", "reject": "rejected"}[decision]
+    messages.success(request, f"{len(movies)} selected movie(s) {decision_label} in one bulk review.")
+    return redirect("movie_management")
 
 
 @staff_member_required

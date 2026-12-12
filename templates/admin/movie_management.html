@@ -59,10 +59,60 @@
   <!-- Movies Table -->
   <div class="card shadow-sm">
     <div class="card-body p-0">
+      <form method="post" action="{% url 'bulk_review_movie_rights' %}" id="bulkReviewForm">
+        {% csrf_token %}
+        <div class="border-bottom p-3 bg-light">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div class="form-check me-2">
+              <input class="form-check-input" type="checkbox" id="selectAllMovies">
+              <label class="form-check-label fw-semibold" for="selectAllMovies">Select all on this page</label>
+            </div>
+            <span class="small text-muted" id="selectedMovieCount" aria-live="polite">0 selected</span>
+            <span class="small text-muted ms-auto">Bulk selection applies to the current page only (maximum 100 titles).</span>
+          </div>
+          <div class="row g-2 align-items-end">
+            <div class="col-md-2">
+              <label class="form-label small" for="bulkDecision">Decision</label>
+              <select class="form-select form-select-sm" id="bulkDecision" name="decision">
+                <option value="approve">Approve selected</option>
+                <option value="pending">Keep pending</option>
+                <option value="reject">Reject selected</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small" for="bulkRightsBasis">Legal basis</label>
+              <select class="form-select form-select-sm" id="bulkRightsBasis" name="rights_basis">
+                <option value="">Select legal basis</option>
+                {% for value, label in rights_basis_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small" for="bulkEvidence">Evidence / licence URL</label>
+              <input class="form-control form-control-sm" type="url" id="bulkEvidence" name="evidence_reference" placeholder="https://...">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small" for="bulkScope">Distribution scope</label>
+              <input class="form-control form-control-sm" type="text" id="bulkScope" name="distribution_scope" maxlength="300" placeholder="e.g. worldwide website downloads">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small" for="bulkValidUntil">Permission valid until</label>
+              <input class="form-control form-control-sm" type="date" id="bulkValidUntil" name="valid_until">
+            </div>
+            <div class="col-md-1 d-grid">
+              <button type="submit" class="btn btn-sm btn-primary" id="applyBulkReview" disabled>Apply</button>
+            </div>
+            <div class="col-12">
+              <label class="form-label small" for="bulkNotes">Internal review notes</label>
+              <input class="form-control form-control-sm" type="text" id="bulkNotes" name="reviewer_notes" placeholder="What was checked, restrictions, or rejection reason">
+              <div class="form-text">Approval requires a legal basis, evidence URL and distribution scope. Select all affects only movies visible on this page.</div>
+            </div>
+          </div>
+        </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle mh-data-table mh-movie-management-table">
           <thead>
             <tr>
+              <th class="text-center"><span class="visually-hidden">Select</span><i class="bi bi-check2-square" aria-hidden="true"></i></th>
               <th>ID</th>
               <th>Poster</th>
               <th>Title</th>
@@ -79,6 +129,7 @@
           <tbody>
             {% for movie in movies %}
             <tr>
+              <td class="text-center"><input class="form-check-input movie-row-select" type="checkbox" name="movie_ids" value="{{ movie.id }}" aria-label="Select {{ movie.title }}"></td>
               <td>{{ movie.id }}</td>
               <td>
                 {% if movie.poster %}
@@ -153,7 +204,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="11" class="text-center py-5">
+              <td colspan="12" class="text-center py-5">
                 <i class="bi bi-camera-reels fs-1 text-muted"></i>
                 <p class="mt-2 mb-0">No movies found.</p>
                 <a href="{% url 'upload_movie' %}" class="btn btn-sm btn-primary mt-2">
@@ -165,6 +216,7 @@
           </tbody>
         </table>
       </div>
+      </form>
 
       <!-- Pagination -->
       {% if page_obj and page_obj.paginator.num_pages > 1 %}
@@ -230,6 +282,42 @@
 
 <script>
   document.addEventListener("DOMContentLoaded", function () {
+    const selectAll = document.getElementById("selectAllMovies");
+    const rowChecks = Array.from(document.querySelectorAll(".movie-row-select"));
+    const selectedCount = document.getElementById("selectedMovieCount");
+    const applyButton = document.getElementById("applyBulkReview");
+    const bulkForm = document.getElementById("bulkReviewForm");
+
+    function updateBulkSelection() {
+      const count = rowChecks.filter((checkbox) => checkbox.checked).length;
+      if (selectedCount) selectedCount.textContent = `${count} selected`;
+      if (applyButton) applyButton.disabled = count === 0;
+      if (selectAll) {
+        selectAll.checked = rowChecks.length > 0 && count === rowChecks.length;
+        selectAll.indeterminate = count > 0 && count < rowChecks.length;
+      }
+    }
+
+    if (selectAll) {
+      selectAll.addEventListener("change", function () {
+        rowChecks.forEach((checkbox) => { checkbox.checked = selectAll.checked; });
+        updateBulkSelection();
+      });
+    }
+    rowChecks.forEach((checkbox) => checkbox.addEventListener("change", updateBulkSelection));
+    if (bulkForm) {
+      bulkForm.addEventListener("submit", function (event) {
+        const count = rowChecks.filter((checkbox) => checkbox.checked).length;
+        const decision = document.getElementById("bulkDecision")?.value;
+        if (!count) { event.preventDefault(); return; }
+        const prompt = decision === "approve"
+          ? `Approve website distribution for ${count} selected title(s)? Confirm that the evidence and licence scope cover every selected title.`
+          : `Apply this review decision to ${count} selected title(s)?`;
+        if (!window.confirm(prompt)) event.preventDefault();
+      });
+    }
+    updateBulkSelection();
+
     const posterModal = document.getElementById("posterModal");
     if (!posterModal) return;
 
