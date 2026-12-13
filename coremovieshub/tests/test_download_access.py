@@ -61,11 +61,21 @@ class MovieDownloadAccessTests(TestCase):
         self.assertNotContains(response, "Verify Telegram to unlock")
         self.assertNotContains(response, "Verify Telegram access")
 
-    def test_guest_is_prompted_to_sign_in(self):
+    def test_guest_sees_direct_telegram_download_link(self):
         response = self.client.get(reverse("movie_detail", args=[self.movie.pk]))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Sign in to download")
+        self.assertContains(response, "Download on Telegram")
+        self.assertContains(response, reverse("website_download", args=[self.movie.pk]))
+        self.assertNotContains(response, "Sign in to download")
+
+    def test_guest_can_open_the_approved_telegram_post_without_signing_in(self):
+        response = self.client.get(reverse("website_download", args=[self.movie.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "https://t.me/c/1234567890/42")
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.downloads, 1)
 
     def test_download_click_redirects_to_the_original_telegram_post(self):
         self.client.force_login(self.user)
@@ -99,8 +109,6 @@ class MovieDownloadAccessTests(TestCase):
         self.assertEqual(response.url, "https://t.me/c/1234567890/42")
 
     def test_legacy_website_download_endpoint_also_redirects_to_telegram(self):
-        self.client.force_login(self.user)
-
         response = self.client.get(reverse("website_download", args=[self.movie.pk]))
 
         self.assertEqual(response.status_code, 302)
@@ -170,7 +178,7 @@ class MovieDownloadAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "Download on Telegram")
-        self.assertContains(response, "Telegram download links remain disabled")
+        self.assertContains(response, "Download is disabled because distribution permission has not been approved")
 
     def test_download_queue_cannot_be_started_with_get(self):
         self.client.force_login(self.user)

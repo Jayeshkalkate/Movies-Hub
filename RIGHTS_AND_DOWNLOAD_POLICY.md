@@ -13,11 +13,11 @@ Use **Dashboard → Manage Movies → Review rights**. Approve only when MoviesH
 
 1. Legal basis (licence, written permission, public domain, or owned/original content).
 2. Internal evidence reference.
-3. Exact distribution scope, including relevant territory and Telegram channel distribution rights.
+3. The distribution scope, including relevant territory, format, and any exclusions. The scope does not need to contain the literal word “Telegram”, but an explicit restriction such as “website only” blocks Telegram handoff.
 4. Expiry date when the permission is time-limited.
 5. Reviewer notes describing what was checked.
 
-The application records the staff account and review timestamp. Expired permissions do not authorize downloads. Reject or leave pending when evidence or scope is unclear.
+The application records the staff account and review timestamp. Expired permissions do not authorize downloads. Reject or leave pending when evidence or scope is unclear. An approved record remains the minimum permission gate; Telegram channel presence alone never approves a title.
 
 ## New and existing titles
 

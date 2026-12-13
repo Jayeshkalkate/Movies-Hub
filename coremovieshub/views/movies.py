@@ -367,8 +367,10 @@ def update_library_status(request, movie_id):
 
 
 def _redirect_to_telegram_post(request, movie):
-    """Hand an approved title off to its original Telegram post without proxying media."""
-    if not can_access_telegram_content(request.user):
+    """Redirect to the original Telegram post; MoviesHub never proxies media bytes."""
+    # Guests may open public catalogue download links. Signed-in accounts that were
+    # explicitly paused by staff remain blocked.
+    if request.user.is_authenticated and not can_access_telegram_content(request.user):
         messages.warning(
             request,
             "Your MoviesHub account access is paused. Contact the MoviesHub team for assistance.",
@@ -385,7 +387,7 @@ def _redirect_to_telegram_post(request, movie):
     if not movie.telegram_distribution_verified:
         messages.warning(
             request,
-            "The recorded rights scope does not authorize Telegram channel distribution for this title.",
+            "The recorded distribution permission explicitly excludes Telegram for this title.",
         )
         return redirect("movie_detail", movie_id=movie.id)
 
@@ -397,19 +399,20 @@ def _redirect_to_telegram_post(request, movie):
         )
         return redirect("movie_detail", movie_id=movie.id)
 
-    try:
-        record_user_activity(
-            request.user,
-            "movie_download",
-            f"Opened Telegram download post: {movie.title}",
-            metadata={
-                "movie_id": movie.pk,
-                "movie_title": movie.title[:200],
-                "delivery": "telegram_redirect",
-            },
-        )
-    except Exception:  # noqa: BLE001 - analytics must not block delivery.
-        logger.exception("Could not record Telegram handoff for movie %s", movie.pk)
+    if request.user.is_authenticated:
+        try:
+            record_user_activity(
+                request.user,
+                "movie_download",
+                f"Opened Telegram download post: {movie.title}",
+                metadata={
+                    "movie_id": movie.pk,
+                    "movie_title": movie.title[:200],
+                    "delivery": "telegram_redirect",
+                },
+            )
+        except Exception:  # noqa: BLE001 - analytics must not block delivery.
+            logger.exception("Could not record Telegram handoff for movie %s", movie.pk)
 
     # This metric records a click-through to Telegram, not a confirmed completed download.
     try:
@@ -420,10 +423,9 @@ def _redirect_to_telegram_post(request, movie):
     return HttpResponseRedirect(telegram_url)
 
 
-@login_required
 @require_http_methods(["GET"])
 def website_download(request, movie_id):
-    """Legacy website-download URL; now redirects to the authorized Telegram post."""
+    """Public catalogue handoff URL; redirects to the approved Telegram post."""
     movie = get_object_or_404(TelegramMovie.objects.select_related("channel"), pk=movie_id)
     return _redirect_to_telegram_post(request, movie)
 

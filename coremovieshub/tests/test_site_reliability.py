@@ -33,7 +33,7 @@ class SiteReliabilityTests(TestCase):
         self.assertTrue(movie.can_open_on_telegram)
         self.assertTrue(movie.has_download)
 
-    def test_telegram_handoff_requires_scope_to_explicitly_cover_telegram(self):
+    def test_explicit_website_only_scope_blocks_telegram_handoff(self):
         movie = TelegramMovie(
             telegram_message_link="https://t.me/c/1234567890/42",
             download_authorized=True,
@@ -47,6 +47,21 @@ class SiteReliabilityTests(TestCase):
         self.assertTrue(movie.download_rights_verified)
         self.assertFalse(movie.can_open_on_telegram)
         self.assertFalse(movie.has_download)
+
+    def test_telegram_handoff_accepts_approved_worldwide_scope_without_telegram_word(self):
+        movie = TelegramMovie(
+            telegram_message_link="https://t.me/c/1234567890/42",
+            download_authorized=True,
+            download_rights_basis="permission",
+            download_rights_status="approved",
+            download_rights_reference="https://rights.example.test/permission",
+            download_rights_scope="worldwide",
+            download_rights_reviewed_by=get_user_model()(username="rights-reviewer-worldwide"),
+            download_rights_reviewed_at=timezone.now(),
+        )
+        self.assertTrue(movie.download_rights_verified)
+        self.assertTrue(movie.telegram_distribution_verified)
+        self.assertTrue(movie.can_open_on_telegram)
 
     def test_telegram_handoff_does_not_require_a_bot_file_id(self):
         movie = TelegramMovie(

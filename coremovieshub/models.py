@@ -832,13 +832,37 @@ class TelegramMovie(models.Model):
 
     @property
     def telegram_distribution_verified(self) -> bool:
-        """Require the recorded approval scope to explicitly include Telegram distribution."""
-        scope = (self.download_rights_scope or "").casefold()
-        return bool(self.download_rights_verified and "telegram channel distribution" in scope)
+        """Allow a recorded staff-approved distribution scope unless it explicitly excludes Telegram.
+
+        The approval record itself remains mandatory (authorization, legal basis, evidence,
+        scope, reviewer, review timestamp and non-expired validity). The scope no longer
+        has to contain the literal word "Telegram"; common territory-only values such as
+        "worldwide" are accepted. Explicit restrictions such as "website only" or
+        "no Telegram distribution" continue to block the handoff.
+        """
+        if not self.download_rights_verified:
+            return False
+
+        scope = " ".join((self.download_rights_scope or "").casefold().split())
+        explicit_exclusions = (
+            "website only",
+            "website distribution only",
+            "website downloads only",
+            "web only",
+            "no telegram",
+            "not telegram",
+            "telegram not included",
+            "telegram not authorized",
+            "telegram excluded",
+            "excluding telegram",
+            "without telegram",
+            "telegram distribution prohibited",
+        )
+        return not any(term in scope for term in explicit_exclusions)
 
     @property
     def can_open_on_telegram(self) -> bool:
-        """Only titles with Telegram-specific approval and a trusted post can be handed off."""
+        """A reviewed title with a trusted Telegram post can be handed off."""
         return bool(self.telegram_distribution_verified and self.get_telegram_message_url())
 
     @property

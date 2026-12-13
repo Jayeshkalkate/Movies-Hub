@@ -18,7 +18,7 @@ This update builds on the supplied MoviesHub codebase. It focuses on the highest
 
 ### Telegram download handoff
 - The movie page shows **Download on Telegram** only for titles with an active staff-reviewed approval, a rights scope that explicitly includes Telegram channel distribution, and a trusted Telegram post URL.
-- Clicking the button sends the signed-in user directly to the original Telegram message. Telegram handles access, download transfer, file-size limits, and device storage.
+- Clicking **Download on Telegram** redirects visitors to the original Telegram message. Approved titles do not require a MoviesHub sign-in; a signed-in account paused by staff remains blocked. Telegram handles channel access, download transfer, file-size limits, and device storage.
 - MoviesHub does not call `getFile`, start background download jobs, proxy large media, assemble parts, or create another copy on the website service.
 - Legacy website-stream and download-job URLs are retained only for compatibility. They redirect to the Telegram post or return HTTP 410 for the obsolete job-status endpoint.
 - An approval is not inferred from a Telegram post or file ID. Missing, pending, rejected, expired, or incomplete rights records keep the handoff unavailable.

@@ -2,8 +2,8 @@
 
 ## User flow
 
-1. A signed-in user opens a title page and selects **Download on Telegram**.
-2. MoviesHub confirms the user's account is active, the title has an unexpired staff-reviewed rights approval, and a trusted Telegram post URL exists.
+1. A visitor opens a title page and selects **Download on Telegram**. No MoviesHub sign-in is required for an approved title, unless the visitor is signed in to an account that staff have paused.
+2. MoviesHub confirms the title has an unexpired staff-reviewed rights approval and a trusted Telegram post URL. The recorded scope is checked for explicit exclusions (for example, “website only”), but it does not have to contain the literal word “Telegram”.
 3. MoviesHub redirects the browser to the original Telegram channel post.
 4. Telegram handles joining/visibility rules, download transfer, supported file sizes, and device storage.
 
@@ -17,7 +17,7 @@ For private channels, the user must have access to the Telegram channel to view/
 
 ## Rights gate
 
-The redirect is available only when the title has an active, staff-reviewed rights approval, including a legal basis, evidence reference, explicit distribution scope, reviewer identity and review timestamp. The distribution scope must explicitly mention Telegram channel distribution and any territory/format limits. A Telegram post, file ID, or channel membership is not evidence of redistribution permission. Pending, rejected, expired, or incomplete records remain unavailable.
+The redirect is available only when the title has an active, staff-reviewed rights approval, including a legal basis, evidence reference, distribution scope, reviewer identity and review timestamp. The scope does not need to contain the literal word “Telegram”; explicit exclusions such as “website only” prevent the handoff. A Telegram post, file ID, or channel membership is not evidence of redistribution permission. Pending, rejected, expired, or incomplete records remain unavailable.
 
 Bulk rights review remains a review workflow only; it must not fabricate evidence or grant rights based solely on a record's presence in the database or channel.
 

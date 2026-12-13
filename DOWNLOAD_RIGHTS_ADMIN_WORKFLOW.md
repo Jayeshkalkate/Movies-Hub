@@ -16,11 +16,11 @@ To approve Telegram channel distribution, a staff member must provide:
 
 1. A legal basis (licence, written permission, public domain, or original/owned content).
 2. A reference URL to the supporting evidence.
-3. An explicit distribution scope that mentions Telegram channel distribution and records any territory, language, format, or other restrictions.
+3. A distribution scope recording the permission's territory, language, format, or other restrictions. The scope does not need to contain the literal word “Telegram”; explicit exclusions such as “website only” still block the Telegram handoff.
 4. An optional permission expiry date. Expired permission automatically disables the handoff.
 5. Reviewer notes describing what was checked.
 
-The reviewer must independently confirm that the evidence is authentic and grants the relevant rights to MoviesHub for the Telegram delivery channel. A Telegram post, file ID, or channel membership is not evidence of redistribution rights. The application cannot authenticate documents or rights holders automatically.
+The reviewer must independently confirm that the evidence is authentic and grants the relevant distribution rights to MoviesHub. A Telegram post, file ID, or channel membership is not evidence of redistribution rights. The application cannot authenticate documents or rights holders automatically.
 
 A rejection requires an internal reason. Pending, rejected, expired, or incomplete approvals do not expose Telegram post links. The staff account and review timestamp are recorded, and every decision is saved as an immutable `DownloadRightsReviewAudit` snapshot.
 
