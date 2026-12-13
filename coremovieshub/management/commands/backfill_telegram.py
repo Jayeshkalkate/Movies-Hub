@@ -121,12 +121,10 @@ def _save_movie(channel: TelegramChannel, message, metadata: dict):
 
     NOTE: telegram_file_id is deliberately left empty – see module docstring.
     """
-    message_chat = getattr(message, "chat", None)
-    chat_username = getattr(message_chat, "username", None)
-    if chat_username:
-        channel.public_username = str(chat_username).strip().lstrip("@")
-        channel.save(update_fields=["public_username"])
-    link = channel.get_message_url(message.id)
+    chat_id = str(channel.chat_id).lstrip("-")
+    if chat_id.startswith("100"):
+        chat_id = chat_id[3:]
+    link = f"https://t.me/c/{chat_id}/{message.id}"
 
     # ---- file size & duration via Telethon's convenience object ----
     size_bytes: Optional[int] = None
@@ -331,6 +329,18 @@ class Command(BaseCommand):
             ))
             await client.disconnect()
             return
+
+        # Resolve and persist the public username when this is a public channel.
+        # That lets MoviesHub generate a public post permalink rather than a
+        # private-only t.me/c/... link for imported historical messages.
+        try:
+            entity = await client.get_entity(int(channel.chat_id))
+            public_username = (getattr(entity, "username", "") or "").strip().lstrip("@")
+            if public_username and channel.public_username != public_username and not opts["dry_run"]:
+                channel.public_username = public_username
+                await sync_to_async(channel.save)(update_fields=["public_username"])
+        except Exception as exc:  # noqa: BLE001 - history import can continue without link metadata
+            self.stderr.write(f"Could not resolve public channel username ({type(exc).__name__}).")
 
         self.stdout.write(self.style.SUCCESS(f"Backfilling: {channel.name}"))
         if opts["dry_run"]:

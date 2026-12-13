@@ -227,6 +227,11 @@ service Shell after checking the dry-run output. It preserves existing values
 and only fills fields supported by the configured catalogues, upload captions,
 filenames, or stored Telegram file-size data.
 
-## Telegram post redirects and automatic featured titles
+### Telegram post handoff and automatic featured titles
 
-The website's Telegram handoff opens the specific channel post rather than transferring media through the MoviesHub server. Public channel post URLs are resolved through each channel's public Telegram username. After deploying migration `0021_telegramchannel_public_username`, run `python manage.py sync_telegram_channel_links` once to repair links for already-imported titles (requires `TELEGRAM_BOT_TOKEN` and bot access to the channels). The homepage automatically chooses featured titles using views, rating and recency; staff no longer need to set the featured flag manually. See `TELEGRAM_PUBLIC_LINKS_AND_AUTO_FEATURED.md` for details.
+- The website sends users to the original Telegram post; it does not proxy or store media downloads.
+- Public channels should have their username synchronized so the site can use `https://t.me/<channel_username>/<message_id>` (works for users who can view that public channel). Channel-post webhook updates keep the username current.
+- For existing channels, run `python manage.py sync_telegram_channels` after configuring `TELEGRAM_BOT_TOKEN`. The bot must be an administrator/member with permission to access each channel.
+- Private channels use `https://t.me/c/<internal_channel_id>/<message_id>` and require the user to already be a member. Telegram invite links can be stored in Django Admin under Telegram Channels, but Telegram controls joining and post access.
+- Featured titles are selected automatically from non-upcoming catalogue entries by views, rating, and recency. New catalogue saves refresh the featured flags; run `python manage.py update_featured` once after deploying to refresh existing records.
+- Telegram availability does not establish distribution rights. The Download on Telegram action remains disabled until the existing rights-review workflow records valid rights evidence and a scope explicitly permitting Telegram distribution.

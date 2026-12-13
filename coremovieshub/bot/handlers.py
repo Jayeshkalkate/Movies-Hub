@@ -253,19 +253,6 @@ def get_channel_by_chat_id(chat_id: str) -> Optional[TelegramChannel]:
     return channel
 
 
-@sync_to_async
-def update_channel_public_username(channel_id: int, username: str) -> str:
-    """Persist a public channel username learned from a Telegram Chat object."""
-    clean_username = str(username or "").strip().lstrip("@")
-    channel = TelegramChannel.objects.filter(pk=channel_id).first()
-    if not channel:
-        return ""
-    if channel.public_username != clean_username:
-        channel.public_username = clean_username
-        channel.save(update_fields=["public_username"])
-    return clean_username
-
-
 _PROMO_LINE_RE = re.compile(
     r"(?i)^\W*(files?\s*by|join|powered\s*by|uploaded\s*by|shared\s*by|"
     r"channel|group|support|share|follow|forwarded\s*from|downloaded\s*from)\b"
@@ -465,14 +452,17 @@ async def video_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("❌ Failed to upload movie. Please try again.")
         return ConversationHandler.END
 
-    # Telegram returns the public channel username on the Chat object when the
-    # destination is public. Prefer that link; otherwise use the private /c/ URL.
-    sent_username = getattr(getattr(sent, "chat", None), "username", None)
-    if sent_username:
-        clean_username = await update_channel_public_username(channel.pk, sent_username)
-        if clean_username:
-            channel.public_username = clean_username
-    message_link = channel.get_message_url(sent.message_id)
+    # Capture the public username when Telegram exposes it.
+    public_username = (getattr(getattr(sent, "chat", None), "username", "") or "").strip().lstrip("@")
+    if public_username and channel.public_username != public_username:
+        channel.public_username = public_username
+        await sync_to_async(channel.save)(update_fields=["public_username"])
+
+    # Build message link
+    chat_id_str = str(channel.chat_id)
+    if chat_id_str.startswith("-100"):
+        chat_id_str = chat_id_str[4:]
+    message_link = f"https://t.me/c/{chat_id_str}/{sent.message_id}"
 
     # File size (best-effort — Telegram gives us an integer of bytes)
     file_size_bytes = getattr(video, "file_size", None)
@@ -543,11 +533,10 @@ async def search_movies(update: Update, context: ContextTypes.DEFAULT_TYPE):
         category = movie.category.name if movie.category else "Unknown"
         year = movie.year or "N/A"
         quality = movie.quality or "N/A"
-        link = (
-            movie.get_telegram_message_url()
-            if movie.can_open_on_telegram
-            else "#"
-        ) or "#"
+        link = movie.telegram_message_link or (
+            f"https://t.me/c/{str(movie.channel.chat_id)[4:]}/{movie.telegram_message_id}"
+            if movie.channel and movie.telegram_message_id else "#"
+        )
 
         text = (
             f"🎬 *{movie.title}*\n"
@@ -580,15 +569,11 @@ def save_movie_from_metadata(
     manager provides one, so the movie's "Watch Trailer" button has
     something to point at on the detail page.
     """
-    # Save the public username as it appears on Telegram channel posts. It lets
-    # visitors open a public post with t.me/<username>/<message_id> instead of
-    # receiving a private-only /c/ link.
-    post_username = getattr(getattr(post, "chat", None), "username", None)
-    clean_username = str(post_username or "").strip().lstrip("@")
-    if channel.public_username != clean_username:
-        channel.public_username = clean_username
-        channel.save(update_fields=["public_username"])
-    message_link = channel.get_message_url(post.message_id)
+    # Build message link
+    chat_id = str(channel.chat_id)
+    if chat_id.startswith("-100"):
+        chat_id = chat_id[4:]
+    message_link = f"https://t.me/c/{chat_id}/{post.message_id}"
 
     # Extract fields from metadata
     title = metadata.get("title", "Untitled Movie")[:255]
@@ -743,9 +728,6 @@ async def handle_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
 
     media = post.video or post.document
-    if not media:
-        logger.info("No media found in post.")
-        return
 
     chat_id = str(post.chat.id)
     channel = await get_channel_by_chat_id(chat_id)
@@ -754,6 +736,17 @@ async def handle_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE
             "Channel %s is not registered: set MAIN_CHANNEL_ID=%s in Render (or add it in Django admin).",
             chat_id, chat_id,
         )
+        return
+
+    # Keep the channel's public username in sync so the website can create
+    # public t.me/<username>/<message_id> links instead of private t.me/c links.
+    public_username = (getattr(post.chat, "username", "") or "").strip().lstrip("@")
+    if public_username and channel.public_username != public_username:
+        channel.public_username = public_username
+        await sync_to_async(channel.save)(update_fields=["public_username"])
+
+    if not media:
+        logger.info("No media found in channel post; channel link metadata was still synchronized.")
         return
 
     raw_caption = post.caption or ""

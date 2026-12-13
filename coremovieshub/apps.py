@@ -15,4 +15,5 @@ class CoremovieshubConfig(AppConfig):
         # (or polled locally with `python manage.py runbot`).
         # Register user activity audit signals without starting the Telegram bot.
         from . import signals  # noqa: F401
+        from .services import featured  # noqa: F401 - registers automatic featured refresh signal
         logger.debug("coremovieshub ready; Telegram bot runs via management command.")

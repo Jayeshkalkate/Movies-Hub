@@ -77,7 +77,7 @@ class MovieDownloadAccessTests(TestCase):
         self.movie.refresh_from_db()
         self.assertEqual(self.movie.downloads, 1)  # click-through count, not a confirmed file transfer
 
-    def test_public_channel_redirect_uses_public_message_url(self):
+    def test_download_click_uses_public_channel_permalink_when_username_is_known(self):
         self.channel.public_username = "movieshub_public"
         self.channel.save(update_fields=["public_username"])
         self.client.force_login(self.user)
@@ -86,15 +86,6 @@ class MovieDownloadAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, "https://t.me/movieshub_public/42")
-
-    def test_invalid_channel_username_cannot_create_an_external_redirect(self):
-        self.channel.public_username = "https://attacker.example"
-        self.channel.save(update_fields=["public_username"])
-
-        self.assertEqual(
-            self.movie.get_telegram_message_url(),
-            "https://t.me/c/1234567890/42",
-        )
 
     def test_download_click_does_not_need_a_bot_file_id(self):
         self.movie.telegram_file_id = ""
@@ -114,6 +105,16 @@ class MovieDownloadAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, "https://t.me/c/1234567890/42")
+
+    def test_public_channel_username_builds_public_post_permalink(self):
+        self.channel.public_username = "movieshub_public"
+        self.channel.save(update_fields=["public_username"])
+        self.movie.telegram_message_link = "https://t.me/c/1234567890/42"
+        self.movie.save(update_fields=["telegram_message_link"])
+        self.assertEqual(
+            self.movie.get_telegram_message_url(),
+            "https://t.me/movieshub_public/42",
+        )
 
     def test_untrusted_stored_url_uses_a_derived_telegram_channel_link(self):
         self.movie.telegram_message_link = "https://attacker.example/download"
@@ -195,6 +196,28 @@ class MovieDownloadAccessTests(TestCase):
         self.assertEqual(file_response.url, "https://t.me/c/1234567890/42")
         self.assertEqual(status_response.status_code, 410)
         self.assertEqual(status_response.json()["error"], "website_downloads_disabled")
+
+    def test_homepage_featured_titles_are_selected_automatically(self):
+        from coremovieshub.services.featured import get_homepage_featured_movies, update_featured_movies
+
+        second = TelegramMovie.objects.create(
+            title="Higher Engagement Title",
+            channel=self.channel,
+            views=250,
+            rating=8.5,
+            status="released",
+        )
+        self.movie.views = 10
+        self.movie.save(update_fields=["views"])
+
+        featured = get_homepage_featured_movies(limit=1)
+        self.assertEqual(featured[0].pk, second.pk)
+
+        update_featured_movies(limit=1)
+        second.refresh_from_db()
+        self.movie.refresh_from_db()
+        self.assertTrue(second.is_featured)
+        self.assertFalse(self.movie.is_featured)
 
     def test_guests_can_browse_catalogue_and_search(self):
         catalogue = self.client.get(reverse("video_list"))

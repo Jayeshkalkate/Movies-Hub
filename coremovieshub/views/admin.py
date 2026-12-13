@@ -475,17 +475,14 @@ def upload_movie(request):
                 )
                 return redirect("upload_movie")
 
+            public_username = (getattr(getattr(sent_message, "chat", None), "username", "") or "").strip().lstrip("@")
+            if public_username and channel.public_username != public_username:
+                channel.public_username = public_username
+                channel.save(update_fields=["public_username"])
+
             movie = form.save(commit=False)
             movie.channel = channel
             movie.telegram_message_id = sent_message.message_id
-
-            sent_channel_username = getattr(
-                getattr(sent_message, "chat", None), "username", None
-            )
-            clean_channel_username = str(sent_channel_username or "").strip().lstrip("@")
-            if channel.public_username != clean_channel_username:
-                channel.public_username = clean_channel_username
-                channel.save(update_fields=["public_username"])
 
             # Capture file_id from either video or document
             if sent_message.video:
@@ -499,8 +496,14 @@ def upload_movie(request):
                     movie.file_size = f"{round(sent_message.document.file_size / (1024 ** 3), 2)} GB"
                     movie.file_size_bytes = sent_message.document.file_size
 
-            # Use public post URLs where possible; private channels retain /c/ links.
-            movie.telegram_message_link = channel.get_message_url(sent_message.message_id)
+            # Build the t.me/c/... link
+            chat_link_part = str(channel.chat_id)
+            if chat_link_part.startswith("-100"):
+                chat_link_part = chat_link_part[4:]
+
+            movie.telegram_message_link = (
+                f"https://t.me/c/{chat_link_part}/{sent_message.message_id}"
+            )
             movie.save()
 
             # Same auto-distribution the bot uses: no manual multiverse
