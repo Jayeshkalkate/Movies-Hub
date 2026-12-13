@@ -7,7 +7,7 @@ The Manage Movies page supports applying one shared staff rights-review decision
 3. Tick individual rows or use **Select all on this page**. To include every matching title across all pages, choose **Select all matching titles across all pages**.
 4. Uncheck any visible rows that should be excluded. The selection counter reports the cross-page selection and exclusions.
 5. Choose **Approve selected**, **Keep pending**, or **Reject selected**.
-6. For approval, provide the legal basis, evidence/licence URL, and distribution scope. The evidence and scope must genuinely apply to every selected title; the scope must explicitly include Telegram channel distribution for the Telegram handoff button to become available. Add an expiry date when the permission has one.
-7. Click **Apply** and confirm the action. Review the success, skipped, and failed counts and any row-level validation messages.
+6. For approval, provide a legal basis and evidence/licence URL when the selected records do not already contain them; blank fields preserve each title’s existing values. Enter territory or format limits only when you need to replace existing scope details, and check the explicit Telegram-distribution confirmation. The evidence and confirmation must genuinely apply to every selected title. Add an expiry date when the permission has one.
+7. Click **Apply** and confirm the action. Review the success, skipped, and failed counts and any row-level validation messages. The app records `Telegram channel distribution` in the scope automatically when the confirmation is checked.
 
 Bulk processing does not bypass evidence requirements, manufacture permissions, or approve content merely because it exists in the database or Telegram channel. Titles with pending, rejected, expired, incomplete, or non-Telegram distribution approval remain unavailable through the website's Telegram handoff. Newly imported Telegram titles remain unreviewed by default.

@@ -54,7 +54,8 @@ class DownloadRightsReviewTests(TestCase):
             "decision": "approve",
             "rights_basis": "permission",
             "evidence_reference": "https://rights.example.test/permission-123",
-            "distribution_scope": "Worldwide Telegram channel distribution",
+            "distribution_scope": "Worldwide",
+            "telegram_distribution_confirmed": "on",
             "valid_until": (timezone.localdate() + timedelta(days=90)).isoformat(),
             "reviewer_notes": "Checked signed permission for online downloadable distribution.",
         })
@@ -70,15 +71,29 @@ class DownloadRightsReviewTests(TestCase):
         self.assertEqual(audit.reviewed_by, self.staff)
         self.assertEqual(audit.evidence_reference, "https://rights.example.test/permission-123")
 
-    def test_approval_scope_must_explicitly_mention_telegram(self):
+    def test_approval_with_territory_only_scope_and_confirmation_records_telegram(self):
         form = DownloadRightsReviewForm({
             "decision": "approve",
             "rights_basis": "permission",
             "evidence_reference": "https://rights.example.test/permission-123",
             "distribution_scope": "Worldwide digital downloads",
+            "telegram_distribution_confirmed": "on",
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(
+            form.cleaned_data["distribution_scope"],
+            "Telegram channel distribution; Worldwide digital downloads",
+        )
+
+    def test_approval_requires_explicit_telegram_distribution_confirmation(self):
+        form = DownloadRightsReviewForm({
+            "decision": "approve",
+            "rights_basis": "permission",
+            "evidence_reference": "https://rights.example.test/permission-123",
+            "distribution_scope": "Worldwide",
         })
         self.assertFalse(form.is_valid())
-        self.assertIn("distribution_scope", form.errors)
+        self.assertIn("telegram_distribution_confirmed", form.errors)
 
     def test_bulk_approval_applies_only_to_selected_movies_with_evidence(self):
         second_movie = TelegramMovie.objects.create(
@@ -91,7 +106,8 @@ class DownloadRightsReviewTests(TestCase):
             "decision": "approve",
             "rights_basis": "permission",
             "evidence_reference": "https://rights.example.test/batch-permission",
-            "distribution_scope": "Telegram channel distribution worldwide for the listed titles",
+            "distribution_scope": "Worldwide",
+            "telegram_distribution_confirmed": "on",
             "valid_until": (timezone.localdate() + timedelta(days=90)).isoformat(),
             "reviewer_notes": "Evidence reviewed for each selected title.",
         })
@@ -102,6 +118,29 @@ class DownloadRightsReviewTests(TestCase):
             self.assertTrue(movie.download_authorized)
             self.assertEqual(movie.download_rights_reviewed_by, self.staff)
 
+
+    def test_bulk_approval_reuses_existing_evidence_and_preserves_existing_scope(self):
+        self.movie.download_rights_basis = "permission"
+        self.movie.download_rights_reference = "https://rights.example.test/existing-permission"
+        self.movie.download_rights_scope = "Worldwide"
+        self.movie.save(update_fields=[
+            "download_rights_basis", "download_rights_reference", "download_rights_scope",
+        ])
+
+        response = self.client.post(reverse("bulk_review_movie_rights"), {
+            "movie_ids": [str(self.movie.pk)],
+            "decision": "approve",
+            "telegram_distribution_confirmed": "on",
+        })
+
+        self.assertRedirects(response, reverse("movie_management"))
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.download_rights_status, "approved")
+        self.assertTrue(self.movie.download_authorized)
+        self.assertEqual(self.movie.download_rights_basis, "permission")
+        self.assertEqual(self.movie.download_rights_reference, "https://rights.example.test/existing-permission")
+        self.assertEqual(self.movie.download_rights_scope, "Telegram channel distribution; Worldwide")
+        self.assertTrue(self.movie.download_rights_verified)
 
     def test_bulk_review_accepts_more_than_100_selected_movies(self):
         movies = [self.movie]
@@ -238,6 +277,7 @@ class DownloadRightsReviewTests(TestCase):
             "rights_basis": "permission",
             "evidence_reference": "",
             "distribution_scope": "Worldwide",
+            "telegram_distribution_confirmed": "on",
         })
         self.assertRedirects(response, reverse("movie_management"))
         self.movie.refresh_from_db()
@@ -248,6 +288,7 @@ class DownloadRightsReviewTests(TestCase):
         response = self.client.post(reverse("review_movie_rights", args=[self.movie.pk]), {
             "decision": "approve", "rights_basis": "permission",
             "evidence_reference": "", "distribution_scope": "Worldwide",
+            "telegram_distribution_confirmed": "on",
         })
         self.assertEqual(response.status_code, 200)
         self.movie.refresh_from_db()

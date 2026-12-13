@@ -161,7 +161,7 @@ def bulk_review_movie_rights(request):
     if request.method != "POST":
         return redirect("movie_management")
 
-    form = DownloadRightsReviewForm(request.POST)
+    form = DownloadRightsReviewForm(request.POST, allow_existing_approval_data=True)
     if not form.is_valid():
         errors = "; ".join(
             f"{field}: {', '.join(error_list)}"
@@ -242,11 +242,6 @@ def bulk_review_movie_rights(request):
                     skipped_titles.append(f"ID {movie.pk} (missing title)")
                     continue
 
-                movie.download_rights_status = status
-                movie.download_authorized = authorized
-                movie.download_rights_reviewed_by = request.user
-                movie.download_rights_reviewed_at = reviewed_at
-
                 # Blank optional fields mean "leave the previously recorded value
                 # intact". This avoids erasing evidence or review notes in a bulk run.
                 if data.get("rights_basis"):
@@ -255,11 +250,40 @@ def bulk_review_movie_rights(request):
                     movie.download_rights_reference = data["evidence_reference"]
                 if data.get("distribution_scope"):
                     movie.download_rights_scope = data["distribution_scope"].strip()
+                elif data.get("telegram_distribution_confirmed"):
+                    existing_scope = (movie.download_rights_scope or "").strip()
+                    if "telegram channel distribution" not in existing_scope.casefold():
+                        movie.download_rights_scope = (
+                            f"Telegram channel distribution; {existing_scope}"
+                            if existing_scope else "Telegram channel distribution"
+                        )[:300]
                 if data.get("valid_until") is not None:
                     movie.download_rights_valid_until = data["valid_until"]
                 if (data.get("reviewer_notes") or "").strip():
                     movie.download_rights_review_notes = data["reviewer_notes"].strip()
 
+                # A bulk approval may reuse evidence already recorded on each
+                # selected title. Validate the final per-title record before
+                # changing its approval state; incomplete records are skipped.
+                if decision == "approve":
+                    missing_fields = []
+                    if movie.download_rights_basis not in dict(TelegramMovie.DOWNLOAD_RIGHTS_CHOICES):
+                        missing_fields.append("legal basis")
+                    if not movie.download_rights_reference:
+                        missing_fields.append("evidence reference")
+                    if "telegram channel distribution" not in (movie.download_rights_scope or "").casefold():
+                        missing_fields.append("Telegram distribution confirmation")
+                    if movie.download_rights_valid_until and movie.download_rights_valid_until < timezone.localdate():
+                        missing_fields.append("expired permission")
+                    if missing_fields:
+                        skipped += 1
+                        skipped_titles.append(f"ID {movie.pk} ({', '.join(missing_fields)})")
+                        continue
+
+                movie.download_rights_status = status
+                movie.download_authorized = authorized
+                movie.download_rights_reviewed_by = request.user
+                movie.download_rights_reviewed_at = reviewed_at
                 movie.updated_at = reviewed_at
                 updates.append(movie)
                 audit_rows.append(DownloadRightsReviewAudit(
@@ -337,6 +361,13 @@ def review_movie_rights(request, movie_id):
                 movie.download_rights_reference = data["evidence_reference"]
             if data.get("distribution_scope"):
                 movie.download_rights_scope = data["distribution_scope"].strip()
+            elif data.get("telegram_distribution_confirmed"):
+                existing_scope = (movie.download_rights_scope or "").strip()
+                if "telegram channel distribution" not in existing_scope.casefold():
+                    movie.download_rights_scope = (
+                        f"Telegram channel distribution; {existing_scope}"
+                        if existing_scope else "Telegram channel distribution"
+                    )[:300]
             if data.get("valid_until") is not None:
                 movie.download_rights_valid_until = data["valid_until"]
             if (data.get("reviewer_notes") or "").strip():

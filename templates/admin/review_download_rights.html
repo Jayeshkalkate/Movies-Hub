@@ -77,7 +77,16 @@
           <div class="col-12">
             <label class="form-label fw-semibold" for="{{ form.distribution_scope.id_for_label }}">{{ form.distribution_scope.label }}</label>
             {{ form.distribution_scope }}
+            <div class="form-text">{{ form.distribution_scope.help_text }}</div>
             {% for error in form.distribution_scope.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              {{ form.telegram_distribution_confirmed }}
+              <label class="form-check-label fw-semibold" for="{{ form.telegram_distribution_confirmed.id_for_label }}">{{ form.telegram_distribution_confirmed.label }}</label>
+            </div>
+            <div class="form-text">{{ form.telegram_distribution_confirmed.help_text }}</div>
+            {% for error in form.telegram_distribution_confirmed.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
           </div>
           <div class="col-12">
             <label class="form-label fw-semibold" for="{{ form.reviewer_notes.id_for_label }}">{{ form.reviewer_notes.label }}</label>

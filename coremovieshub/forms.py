@@ -366,6 +366,10 @@ class TelegramMovieEditForm(forms.ModelForm):
 
 
 class DownloadRightsReviewForm(forms.Form):
+    def __init__(self, *args, allow_existing_approval_data=False, **kwargs):
+        self.allow_existing_approval_data = allow_existing_approval_data
+        super().__init__(*args, **kwargs)
+
     DECISION_CHOICES = (
         ("approve", "Approve Telegram channel distribution"),
         ("pending", "Keep pending / request more evidence"),
@@ -387,12 +391,19 @@ class DownloadRightsReviewForm(forms.Form):
         required=False,
         widget=forms.URLInput(attrs={"class": "form-control", "placeholder": "https://..."}),
         label="Evidence / licence reference URL",
-        help_text="Use a trusted rights-holder, licence, signed-permission record or public-domain source. This reference is for staff review, not shown to users.",
+        help_text="Use a trusted rights-holder, licence, signed-permission record or public-domain source. In bulk review, leave blank to retain each title’s existing evidence reference. This reference is for staff review, not shown to users.",
     )
     distribution_scope = forms.CharField(
         required=False, max_length=300,
-        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. Official Telegram channel distribution; worldwide; English audio only"}),
-        label="Distribution scope",
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. worldwide; English audio only"}),
+        label="Territory / format limits",
+        help_text="Enter any territory or format restrictions. The separate confirmation records Telegram channel distribution.",
+    )
+    telegram_distribution_confirmed = forms.BooleanField(
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        label="I confirm the recorded permission covers distribution through the MoviesHub Telegram channel for every selected title.",
+        help_text="Only check this when the referenced licence, written permission, public-domain basis, or ownership applies to all selected titles and allows Telegram distribution.",
     )
     valid_until = forms.DateField(
         required=False,
@@ -410,15 +421,21 @@ class DownloadRightsReviewForm(forms.Form):
         cleaned = super().clean()
         decision = cleaned.get("decision")
         if decision == "approve":
-            for field, label in (("rights_basis", "legal basis"), ("evidence_reference", "evidence reference URL"), ("distribution_scope", "distribution scope")):
-                if not cleaned.get(field):
-                    self.add_error(field, f"Enter the {label} before approving Telegram distribution.")
-            scope = (cleaned.get("distribution_scope") or "").strip().lower()
-            if scope and "telegram" not in scope:
+            if not self.allow_existing_approval_data:
+                for field, label in (("rights_basis", "legal basis"), ("evidence_reference", "evidence reference URL")):
+                    if not cleaned.get(field):
+                        self.add_error(field, f"Enter the {label} before approving Telegram distribution.")
+            if not cleaned.get("telegram_distribution_confirmed"):
                 self.add_error(
-                    "distribution_scope",
-                    "Explicitly state that the permission covers Telegram channel distribution and include any territory or format limits.",
+                    "telegram_distribution_confirmed",
+                    "Confirm that the recorded permission covers Telegram channel distribution for every selected title.",
                 )
+            # The scope field now records only territory / format limits. Add the
+            # explicitly confirmed channel to the stored scope so downstream
+            # checks remain unambiguous and auditable without brittle wording rules.
+            scope = (cleaned.get("distribution_scope") or "").strip()
+            if cleaned.get("telegram_distribution_confirmed") and scope and "telegram channel distribution" not in scope.casefold():
+                cleaned["distribution_scope"] = f"Telegram channel distribution; {scope}"[:300]
             valid_until = cleaned.get("valid_until")
             if valid_until and valid_until < timezone.localdate():
                 self.add_error("valid_until", "The permission expiry date cannot be in the past.")

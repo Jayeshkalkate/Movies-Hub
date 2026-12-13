@@ -834,7 +834,7 @@ class TelegramMovie(models.Model):
     def telegram_distribution_verified(self) -> bool:
         """Require the recorded approval scope to explicitly include Telegram distribution."""
         scope = (self.download_rights_scope or "").casefold()
-        return bool(self.download_rights_verified and "telegram" in scope)
+        return bool(self.download_rights_verified and "telegram channel distribution" in scope)
 
     @property
     def can_open_on_telegram(self) -> bool:
