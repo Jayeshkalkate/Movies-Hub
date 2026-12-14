@@ -119,10 +119,10 @@
             </div>
             <div class="col-12">
               <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="bulkTelegramDistributionConfirmed" name="telegram_distribution_confirmed" value="on">
+                <input class="form-check-input" type="checkbox" id="bulkTelegramDistributionConfirmed" name="telegram_distribution_confirmed" value="on" required>
                 <label class="form-check-label fw-semibold" for="bulkTelegramDistributionConfirmed">I confirm the recorded permission covers distribution through the MoviesHub Telegram channel for every selected title.</label>
               </div>
-              <div class="form-text">Check this only when the supplied evidence and legal basis genuinely apply to every selected title and permit Telegram distribution. This confirmation is stored in the distribution scope and audit record.</div>
+              <div class="form-text">Required when approving. You must check this box yourself only after verifying that the recorded legal basis and evidence genuinely apply to every selected title and permit Telegram channel distribution. The final confirmation dialog is an additional safeguard; it does not replace this checkbox.</div>
             </div>
           </div>
         </div>
@@ -310,6 +310,8 @@
     const exclusionContainer = document.getElementById("bulkExclusionFields");
     const clearSelectionButton = document.getElementById("clearBulkSelection");
     const selectionScopeInfo = document.getElementById("selectionScopeInfo");
+    const telegramConfirmationCheckbox = document.getElementById("bulkTelegramDistributionConfirmed");
+    const decisionSelect = document.getElementById("bulkDecision");
     const totalMatching = Number({{ filtered_movie_count|default:0 }});
     let allMatchingSelected = false;
 
@@ -362,13 +364,36 @@
       });
     }
     rowChecks.forEach((checkbox) => checkbox.addEventListener("change", updateBulkSelection));
+    function syncTelegramConfirmationRequirement() {
+      if (!telegramConfirmationCheckbox || !decisionSelect) return;
+      const approvalSelected = decisionSelect.value === "approve";
+      telegramConfirmationCheckbox.required = approvalSelected;
+      if (!approvalSelected) telegramConfirmationCheckbox.setCustomValidity("");
+    }
+
+    if (decisionSelect) {
+      decisionSelect.addEventListener("change", syncTelegramConfirmationRequirement);
+      syncTelegramConfirmationRequirement();
+    }
+
     if (bulkForm) {
       bulkForm.addEventListener("submit", function (event) {
         const pageSelected = rowChecks.filter((checkbox) => checkbox.checked).length;
         const excluded = allMatchingSelected ? currentExclusions().length : 0;
         const count = allMatchingSelected ? Math.max(0, totalMatching - excluded) : pageSelected;
-        const decision = document.getElementById("bulkDecision")?.value;
+        const decision = decisionSelect?.value;
         if (!count) { event.preventDefault(); return; }
+
+        if (decision === "approve" && telegramConfirmationCheckbox && !telegramConfirmationCheckbox.checked) {
+          event.preventDefault();
+          telegramConfirmationCheckbox.setCustomValidity(
+            "Check this box only after confirming Telegram distribution permission for every selected title."
+          );
+          telegramConfirmationCheckbox.reportValidity();
+          telegramConfirmationCheckbox.focus();
+          return;
+        }
+        if (telegramConfirmationCheckbox) telegramConfirmationCheckbox.setCustomValidity("");
 
         if (exclusionContainer) {
           exclusionContainer.replaceChildren();
@@ -385,7 +410,14 @@
         const prompt = decision === "approve"
           ? `Approve Telegram channel distribution for ${count.toLocaleString()} selected title(s)? Confirm that authentic rights evidence and the stated Telegram scope cover EVERY selected title.`
           : `Apply this rights-review decision to ${count.toLocaleString()} selected title(s)?`;
-        if (!window.confirm(prompt)) event.preventDefault();
+        if (!window.confirm(prompt)) {
+          event.preventDefault();
+          return;
+        }
+
+        // Do not auto-check the permission attestation from JavaScript. The
+        // checkbox must already be checked by the reviewer and is submitted as
+        // telegram_distribution_confirmed=on for server-side validation.
       });
     }
     updateBulkSelection();

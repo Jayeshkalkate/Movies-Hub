@@ -49,6 +49,17 @@ class DownloadRightsReviewTests(TestCase):
         self.assertContains(response, "Not reviewed")
         self.assertContains(response, reverse("review_movie_rights", args=[self.movie.pk]))
 
+    def test_bulk_approval_requires_explicit_telegram_confirmation_checkbox(self):
+        response = self.client.get(reverse("movie_management"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            'const telegramConfirmationCheckbox = document.getElementById("bulkTelegramDistributionConfirmed");',
+        )
+        self.assertContains(response, 'name="telegram_distribution_confirmed" value="on" required')
+        self.assertContains(response, "telegramConfirmationCheckbox.reportValidity();")
+        self.assertContains(response, "The final confirmation dialog is an additional safeguard")
+
     def test_admin_can_approve_with_required_evidence_and_scope(self):
         response = self.client.post(reverse("review_movie_rights", args=[self.movie.pk]), {
             "decision": "approve",
@@ -85,6 +96,22 @@ class DownloadRightsReviewTests(TestCase):
             "Telegram channel distribution; Worldwide digital downloads",
         )
 
+    def test_rights_review_form_accepts_iso_and_indian_day_first_expiry_dates(self):
+        expiry = timezone.localdate() + timedelta(days=90)
+        for raw_date in (
+            expiry.isoformat(),
+            expiry.strftime("%d-%m-%Y"),
+            expiry.strftime("%d/%m/%Y"),
+            expiry.strftime("%d.%m.%Y"),
+        ):
+            with self.subTest(valid_until=raw_date):
+                form = DownloadRightsReviewForm({
+                    "decision": "pending",
+                    "valid_until": raw_date,
+                })
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data["valid_until"], expiry)
+
     def test_approval_requires_explicit_telegram_distribution_confirmation(self):
         form = DownloadRightsReviewForm({
             "decision": "approve",
@@ -118,6 +145,48 @@ class DownloadRightsReviewTests(TestCase):
             self.assertTrue(movie.download_authorized)
             self.assertEqual(movie.download_rights_reviewed_by, self.staff)
 
+
+    def test_bulk_approval_without_telegram_confirmation_fails_closed(self):
+        self.movie.download_rights_basis = "permission"
+        self.movie.download_rights_reference = "https://rights.example.test/existing-permission"
+        self.movie.download_rights_scope = "Worldwide"
+        self.movie.save(update_fields=[
+            "download_rights_basis", "download_rights_reference", "download_rights_scope",
+        ])
+
+        response = self.client.post(reverse("bulk_review_movie_rights"), {
+            "movie_ids": [str(self.movie.pk)],
+            "decision": "approve",
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.movie.refresh_from_db()
+        self.assertFalse(self.movie.download_authorized)
+        self.assertEqual(self.movie.download_rights_status, "not_reviewed")
+        self.assertContains(response, "Bulk review was not applied")
+        self.assertContains(response, "telegram_distribution_confirmed")
+
+    def test_bulk_approval_accepts_day_first_valid_until_date(self):
+        self.movie.download_rights_basis = "permission"
+        self.movie.download_rights_reference = "https://rights.example.test/existing-permission"
+        self.movie.download_rights_scope = "Worldwide"
+        self.movie.save(update_fields=[
+            "download_rights_basis", "download_rights_reference", "download_rights_scope",
+        ])
+        expiry = timezone.localdate() + timedelta(days=90)
+
+        response = self.client.post(reverse("bulk_review_movie_rights"), {
+            "movie_ids": [str(self.movie.pk)],
+            "decision": "approve",
+            "telegram_distribution_confirmed": "on",
+            "valid_until": expiry.strftime("%d-%m-%Y"),
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Bulk rights review complete")
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.download_rights_valid_until, expiry)
+        self.assertTrue(self.movie.download_authorized)
 
     def test_bulk_approval_reuses_existing_evidence_and_preserves_existing_scope(self):
         self.movie.download_rights_basis = "permission"

@@ -407,9 +407,16 @@ class DownloadRightsReviewForm(forms.Form):
     )
     valid_until = forms.DateField(
         required=False,
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+        # Keep the HTML date control's submitted value deterministic (ISO-8601)
+        # and also accept day-first values from browsers/manual submissions in
+        # the Indian locale. Django's default DATE_INPUT_FORMATS vary by locale.
+        input_formats=("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y"),
+        widget=forms.DateInput(
+            format="%Y-%m-%d",
+            attrs={"class": "form-control", "type": "date"},
+        ),
         label="Permission valid until",
-        help_text="Leave blank only when the evidence confirms no expiry.",
+        help_text="Leave blank only when the evidence confirms no expiry. Accepted formats: YYYY-MM-DD or DD-MM-YYYY.",
     )
     reviewer_notes = forms.CharField(
         required=False,

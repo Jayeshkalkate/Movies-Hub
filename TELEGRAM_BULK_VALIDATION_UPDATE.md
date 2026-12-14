@@ -3,7 +3,7 @@
 ## What changed
 
 - Bulk approval can reuse each title's existing legal basis and evidence reference. Leave those fields blank to preserve the stored values.
-- A single explicit confirmation records that the permission covers distribution through the MoviesHub Telegram channel for every selected title. The app adds `Telegram channel distribution` to the stored scope and audit snapshot.
+- A single explicit confirmation records that the permission covers distribution through the MoviesHub Telegram channel for every selected title. The approval form now requires the reviewer to check the explicit Telegram-distribution confirmation checkbox before submission; the final approval dialog is an additional safeguard. The app adds `Telegram channel distribution` to the stored scope and audit snapshot.
 - Existing territory / format limits are preserved when the bulk scope field is left blank.
 - Bulk approval skips records that still lack a valid legal basis, evidence reference, Telegram-distribution confirmation, or have expired permission. It does not auto-approve those records.
 - Movie detail pages now distinguish an existing Telegram post link with unconfirmed permission from a genuinely missing Telegram post link.
